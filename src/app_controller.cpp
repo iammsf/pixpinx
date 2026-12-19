@@ -257,10 +257,14 @@ void AppController::openSettings() {
         return;
     }
     // Temporarily release global X11 hotkey grabs so recording new hotkeys works seamlessly
-    hotkeys_->setSuspended(true);
+    if (hotkeys_) hotkeys_->setSuspended(true);
 
     auto* dlg = new SettingsDialog(config_, theme_);
     dlg->setAttribute(Qt::WA_DeleteOnClose, true);
+    auto resumeHotkeys = [this]() {
+        if (hotkeys_) hotkeys_->setSuspended(false);
+        settingsDialog_.clear();
+    };
     connect(dlg, &SettingsDialog::configSaved, this, [this](const AppConfig& newCfg) {
         configMgr_.save(newCfg);
         config_ = newCfg;
@@ -271,10 +275,8 @@ void AppController::openSettings() {
         rebuildTrayMenu();
         UnifiedToast::showMessage("设置已保存并生效", theme_, "success");
     });
-    connect(dlg, &QDialog::finished, this, [this, dlg](int) {
-        if (hotkeys_) hotkeys_->setSuspended(false);
-        dlg->deleteLater();
-    });
+    connect(dlg, &QDialog::finished, this, [resumeHotkeys](int) { resumeHotkeys(); });
+    connect(dlg, &QObject::destroyed, this, [resumeHotkeys]() { resumeHotkeys(); });
     settingsDialog_ = dlg;
     dlg->show();
 }
