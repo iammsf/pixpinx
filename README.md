@@ -6,6 +6,30 @@
 >
 > 当前版本深度依赖原生 X11 API（`libX11`、`libXtst`、`libXcomposite`、`libXfixes` 以及 FFmpeg `x11grab`）来实现全局热键、窗口层级探测、排除自身窗口的滚动长截图、模拟滚动以及无边框置顶录屏框。**暂不支持原生 Wayland 会话**（在 Wayland 下需要切回 X11 会话，或等待后续基于 `xdg-desktop-portal` / PipeWire / Layer-Shell 的适配路线）。
 
+> **博客详细介绍与踩坑记录**：[Linux 下终于有了顺手的截图贴图录屏神器：PixPinX Native 正式开源](https://boke.masi.fan/posts/pixpinx-native-opensource)
+
+## 功能演示
+
+### 1. 智能截图与标注（`Ctrl+1`）
+
+![智能截图与标注演示](https://boke.masi.fan/uploads/2026/12/pixpinx-demo1-capture-annotate.gif)
+
+### 2. 桌面置顶贴图（`Ctrl+2`）
+
+![桌面置顶贴图演示](https://boke.masi.fan/uploads/2026/12/pixpinx-demo2-pin-window.gif)
+
+### 3. 离线 PP-OCRv4 文字识别（`Ctrl+Shift+O`）
+
+![离线 PP-OCRv4 识别演示](https://boke.masi.fan/uploads/2026/12/pixpinx-demo3-ocr-ppocrv4.gif)
+
+### 4. 区域录屏与红框避让（`Ctrl+Shift+R`）
+
+![区域录屏与红框避让演示](https://boke.masi.fan/uploads/2026/12/pixpinx-demo4-screen-recorder.gif)
+
+### 深浅色设置界面总览
+
+![深浅色设置界面总览](https://boke.masi.fan/uploads/2026/12/pixpinx-settings-overview.png)
+
 ## 致谢
 
 - 感谢 **Linux** 没有好用的截图工具，逼得我不得不自己搞一个出来。
@@ -111,10 +135,6 @@ pixpinx --long-capture  # 框选区域滚动长截图
 pixpinx --settings      # 打开设置
 pixpinx --quit          # 优雅退出
 ```
-
-## 开发复盘与博客文章
-
-- 发布文章与踩坑复盘：[Linux 下终于有了顺手的截图贴图录屏神器：PixPinX Native 正式开源](https://boke.masi.fan/posts/pixpinx-native-opensource)
 
 ## 开源协议
 
