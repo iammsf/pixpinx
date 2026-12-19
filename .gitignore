@@ -1,0 +1,51 @@
+# Build artifacts
+build/
+build-*/
+CMakeFiles/
+CMakeCache.txt
+CMakeUserPresets.json
+cmake_install.cmake
+compile_commands.json
+Makefile
+build.ninja
+.ninja_*
+CTestTestfile.cmake
+Testing/
+
+# Large models & runtime dependencies (download via build_and_install.sh)
+*.onnx
+*.bin
+*.pth
+*.pt
+*.trt
+onnxruntime/
+models/
+venv/
+
+# Media, recordings & logs
+*.mp4
+*.mkv
+*.avi
+*.mov
+*.webm
+*.gif
+*.webp
+*.log
+*.tmp
+
+# Backups & archives
+*.bak
+*.bak*
+*.orig
+*.rej
+*.zip
+*.tar.gz
+*.tgz
+
+# Local configs & IDE files
+config.json
+.vscode/
+.idea/
+.cache/
+.DS_Store
+*~

@@ -1,0 +1,9 @@
+<RCC>
+  <qresource prefix="/ui_assets">
+    <file alias="chevron_down_dark.png">assets/chevron_down_dark.png</file>
+    <file alias="chevron_down_light.png">assets/chevron_down_light.png</file>
+    <file alias="chevron_up_dark.png">assets/chevron_up_dark.png</file>
+    <file alias="chevron_up_light.png">assets/chevron_up_light.png</file>
+    <file alias="check_white.png">assets/check_white.png</file>
+  </qresource>
+</RCC>
