@@ -116,8 +116,6 @@ pixpinx --quit          # 优雅退出
 
 - 发布文章与踩坑复盘：[Linux 下终于有了顺手的截图贴图录屏神器：PixPinX Native 正式开源](https://boke.masi.fan/posts/pixpinx-native-opensource)
 
-- 技术踩坑笔记：[PixPinX Native 踩坑与源码记录（masi.fan）](https://masi.fan/pixpinx.html)
-
 ## 开源协议
 
 本项目基于 [MIT License](LICENSE) 开源。
