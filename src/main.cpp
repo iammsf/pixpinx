@@ -31,13 +31,13 @@ int main(int argc, char* argv[]) {
     setenv("QT_QPA_PLATFORM", "xcb", 0);
 
     QApplication app(argc, argv);
-    app.setApplicationName("PixPinX");
+    app.setApplicationName("FanPin");
     app.setApplicationVersion("1.0.0");
     std::signal(SIGPIPE, SIG_IGN);
     app.setQuitOnLastWindowClosed(false);
 
     QCommandLineParser parser;
-    parser.setApplicationDescription("PixPinX Native — Linux X11 Screenshot, Pin, Offline OCR & Screen Recorder");
+    parser.setApplicationDescription("FanPin — Linux Screenshot, Pin, Offline OCR & Screen Recorder");
     parser.addHelpOption();
     parser.addVersionOption();
     parser.addOption({"capture", "触发交互式截图"});
@@ -76,7 +76,7 @@ int main(int argc, char* argv[]) {
     if (!cmd.isEmpty()) {
         QTimer::singleShot(120, &controller, [&controller, cmd]() { controller.handleCommand(cmd); });
     } else {
-        pixpinx::UnifiedToast::showMessage("PixPinX 已在后台托盘运行 (Ctrl+1 截图)",
+        pixpinx::UnifiedToast::showMessage("FanPin 已在后台托盘运行 (Ctrl+1 截图)",
                                            pixpinx::getTheme("system"), "info", 2200);
     }
 

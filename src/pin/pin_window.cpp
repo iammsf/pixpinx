@@ -345,7 +345,7 @@ void PinWindow::copyAllOcrText() {
 
 void PinWindow::saveImage() {
     QDir().mkpath(config_.capture.saveDir);
-    QString defPath = config_.capture.saveDir + "/PixPinX_Pin_" +
+    QString defPath = config_.capture.saveDir + "/FanPin_Pin_" +
                       QDateTime::currentDateTime().toString("yyyyMMdd_HHmmss") + ".png";
     QString path = QFileDialog::getSaveFileName(this, "保存贴图", defPath, "PNG (*.png);;JPEG (*.jpg);;WebP (*.webp)");
     if (!path.isEmpty()) {

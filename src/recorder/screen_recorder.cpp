@@ -269,7 +269,7 @@ QString X11ScreenRecorder::start(const QRect& region, QString* errOut) {
     QDir().mkpath(cfg_.saveDir);
     QString ext = cfg_.format.toLower();
     QString stamp = QDateTime::currentDateTime().toString("yyyyMMdd_HHmmss");
-    finalOutput_ = cfg_.saveDir + "/PixPinX_Rec_" + stamp + "." + ext;
+    finalOutput_ = cfg_.saveDir + "/FanPin_Rec_" + stamp + "." + ext;
 
     bool isGif = (ext == "gif");
     QString targetPath = finalOutput_;

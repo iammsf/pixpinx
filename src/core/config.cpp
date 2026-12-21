@@ -37,7 +37,7 @@ bool syncAutostartDesktopEntry(bool enabled, const QString& execPath) {
     QString content = QString(
         "[Desktop Entry]\n"
         "Type=Application\n"
-        "Name=PixPinX\n"
+        "Name=FanPin\n"
         "GenericName=Screenshot, Pin, OCR & Screen Recorder\n"
         "Comment=Native Linux X11 Screenshot, Pin-to-Screen, PP-OCRv4 Offline OCR & Screen Recorder\n"
         "Exec=env QT_QPA_PLATFORM=xcb %1\n"
@@ -59,11 +59,11 @@ AppConfig AppConfig::defaults() {
     AppConfig cfg;
     QString picDir = QStandardPaths::writableLocation(QStandardPaths::PicturesLocation);
     if (picDir.isEmpty()) picDir = QDir::homePath() + "/Pictures";
-    cfg.capture.saveDir = picDir + "/PixPinX";
+    cfg.capture.saveDir = picDir + "/FanPin";
 
     QString vidDir = QStandardPaths::writableLocation(QStandardPaths::MoviesLocation);
     if (vidDir.isEmpty()) vidDir = QDir::homePath() + "/Videos";
-    cfg.recorder.saveDir = vidDir + "/PixPinX";
+    cfg.recorder.saveDir = vidDir + "/FanPin";
     return cfg;
 }
 

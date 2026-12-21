@@ -11,7 +11,7 @@
 namespace pixpinx {
 
 SettingsDialog::SettingsDialog(const AppConfig& config, const ThemeTokens& theme, QWidget* parent)
-    : UnifiedDialog("PixPinX 偏好设置", theme, parent), config_(config) {
+    : UnifiedDialog("FanPin 偏好设置", theme, parent), config_(config) {
     setMinimumSize(540, 470);
     resize(560, 495);
 

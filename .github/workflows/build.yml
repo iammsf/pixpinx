@@ -1,4 +1,4 @@
-name: Build & Test PixPinX
+name: Build & Test FanPin
 
 on:
   push:

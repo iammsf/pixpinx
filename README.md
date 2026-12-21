@@ -1,12 +1,14 @@
-# PixPinX Native
+# FanPin
 
-面向 Linux 桌面的原生 **C++20 / Qt6 / X11** 一体化截图、贴图、滚动长截图、离线 OCR、二维码识别与区域录屏工具。零 Python、零 Electron、零运行时解释器依赖，编译为单一原生 ELF 可执行文件。
+面向 Linux 桌面的原生 **C++20 / Qt6** 一体化截图、贴图、滚动长截图、离线 OCR、二维码识别与区域录屏工具。零 Python、零 Electron、零运行时解释器依赖，编译为单一原生 ELF 可执行文件。
 
-> **重要说明：暂仅支持 X11**
+> 灵感来源于 **[PixPin](https://pixpin.com/zh-hans/)**，本项目为独立开源实现，与 PixPin 官方无隶属关系。
+
+> **环境与更新说明（2026-12-21）**
 >
-> 当前版本深度依赖原生 X11 API（`libX11`、`libXtst`、`libXcomposite`、`libXfixes` 以及 FFmpeg `x11grab`）来实现全局热键、窗口层级探测、排除自身窗口的滚动长截图、模拟滚动以及无边框置顶录屏框。**暂不支持原生 Wayland 会话**（在 Wayland 下需要切回 X11 会话，或等待后续基于 `xdg-desktop-portal` / PipeWire / Layer-Shell 的适配路线）。
+> 项目最初基于原生 X11 API 开发（`libX11`、`libXtst`、`libXcomposite`、`libXfixes` 以及 FFmpeg `x11grab`）。目前 **已初步支持 Wayland，缺少充分测试可能存在未知问题，欢迎提 issues**（[GitHub Issues](https://github.com/iammsf/fanpin/issues)）。
 
-> **博客详细介绍与踩坑记录**：[Linux 下终于有了顺手的截图贴图录屏神器：PixPinX Native 正式开源](https://boke.masi.fan/posts/pixpinx-native-opensource)
+> **博客详细介绍与踩坑记录**：[Linux 下终于有了顺手的截图贴图录屏神器：FanPin 正式开源](https://boke.masi.fan/posts/pixpinx-native-opensource)
 
 ## 功能演示
 

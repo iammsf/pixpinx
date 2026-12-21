@@ -34,7 +34,7 @@ AppController::AppController(QApplication* app, const QString& ipcName, QObject*
     themeWatch->start();
 
     tray_ = new QSystemTrayIcon(makeVectorIcon("app_logo", "#FFFFFF", 24), this);
-    tray_->setToolTip("PixPinX — 截图 / 贴图 / OCR / 录屏");
+    tray_->setToolTip("FanPin — 截图 / 贴图 / OCR / 录屏");
     rebuildTrayMenu();
     connect(tray_, &QSystemTrayIcon::activated, this, [this](QSystemTrayIcon::ActivationReason reason) {
         if (reason == QSystemTrayIcon::Trigger) handleCommand("capture");
@@ -116,7 +116,7 @@ void AppController::rebuildTrayMenu() {
     trayMenu_->addAction("关闭所有贴图", this, &AppController::closeAllPins);
     trayMenu_->addAction("偏好设置...", this, &AppController::openSettings);
     trayMenu_->addSeparator();
-    trayMenu_->addAction("退出 PixPinX", this, &AppController::quitApp);
+    trayMenu_->addAction("退出 FanPin", this, &AppController::quitApp);
 
     tray_->setContextMenu(trayMenu_);
 }
@@ -238,12 +238,12 @@ void AppController::startRecording(const QRect& region) {
         activeRecord_ = nullptr;
         recordGate_.release();
         tray_->setIcon(makeVectorIcon("app_logo", "#FFFFFF", 24));
-        tray_->setToolTip("PixPinX — 截图 / 贴图 / OCR / 录屏");
+        tray_->setToolTip("FanPin — 截图 / 贴图 / OCR / 录屏");
         rebuildTrayMenu();
     });
     activeRecord_ = bar;
     tray_->setIcon(makeVectorIcon("record", "#EF4444", 24));
-    tray_->setToolTip(QString("PixPinX — 正在录屏 (按 %1 停止保存)").arg(config_.hotkeys.record));
+    tray_->setToolTip(QString("FanPin — 正在录屏 (按 %1 停止保存)").arg(config_.hotkeys.record));
     rebuildTrayMenu();
     if (bar->hasVisibleBar()) {
         bar->show();

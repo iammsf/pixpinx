@@ -217,7 +217,7 @@ void ScreenshotOverlay::saveSelection() {
     if (img.isNull()) return;
     QDir().mkpath(config_.capture.saveDir);
     QString ext = config_.capture.imageFormat.toLower();
-    QString defPath = config_.capture.saveDir + "/PixPinX_" +
+    QString defPath = config_.capture.saveDir + "/FanPin_" +
                       QDateTime::currentDateTime().toString("yyyyMMdd_HHmmss") + "." + ext;
     hide();
     QString path = QFileDialog::getSaveFileName(nullptr, "保存截图", defPath, "PNG (*.png);;JPEG (*.jpg);;WebP (*.webp)");

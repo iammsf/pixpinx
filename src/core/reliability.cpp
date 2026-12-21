@@ -96,7 +96,7 @@ void ResourceGuard::cleanupAll() {
                 it->second();
             }
         } catch (const std::exception& ex) {
-            std::cerr << "[PixPinX] ResourceGuard error (" << it->first << "): " << ex.what() << "\n";
+            std::cerr << "[FanPin] ResourceGuard error (" << it->first << "): " << ex.what() << "\n";
         } catch (...) {
         }
     }

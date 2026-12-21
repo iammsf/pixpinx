@@ -429,7 +429,7 @@ void LongCaptureSession::finishSave() {
     QImage img = stitcher_.resultImage();
     if (!img.isNull()) {
         QDir().mkpath(config_.capture.saveDir);
-        QString defPath = config_.capture.saveDir + "/PixPinX_Long_" +
+        QString defPath = config_.capture.saveDir + "/FanPin_Long_" +
                           QDateTime::currentDateTime().toString("yyyyMMdd_HHmmss") + ".png";
         QString path = QFileDialog::getSaveFileName(this, "保存长截图", defPath, "PNG (*.png);;JPEG (*.jpg)");
         if (!path.isEmpty()) {
