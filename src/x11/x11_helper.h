@@ -7,7 +7,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace pixpinx {
+namespace fanpin {
 
 struct WindowRect {
     QRect rect; // Logical Qt desktop coordinates
@@ -30,9 +30,9 @@ QRect getVirtualDesktopGeometry();
 QImage captureVirtualDesktop(QRect* outLogicalGeom = nullptr, double* outDpr = nullptr);
 QImage captureScreenRegion(const QRect& globalLogicalRect);
 // Zero-flicker XComposite layered capture: composites every visible X11 window
-// from bottom to top while skipping ALL windows owned by PixPinX itself (same PID).
+// from bottom to top while skipping ALL windows owned by FanPin itself (same PID).
 QImage captureScreenRegionExcludingSelf(const QRect& globalLogicalRect);
 bool sendX11Scroll(bool vertical = true, int steps = 2);
 bool isX11EscapePressed();
 
-} // namespace pixpinx
+} // namespace fanpin

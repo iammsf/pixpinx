@@ -8,7 +8,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace pixpinx {
+namespace fanpin {
 
 std::optional<QColor> parseColorString(const QString& text) {
     QString s = text.trimmed();
@@ -135,4 +135,4 @@ bool copyTextToClipboard(const QString& text) {
     return false;
 }
 
-} // namespace pixpinx
+} // namespace fanpin

@@ -10,13 +10,13 @@
 #include <QStandardPaths>
 #include <algorithm>
 
-namespace pixpinx {
+namespace fanpin {
 
 bool syncAutostartDesktopEntry(bool enabled, const QString& execPath) {
     QString cfgDir = QStandardPaths::writableLocation(QStandardPaths::ConfigLocation);
     if (cfgDir.isEmpty()) cfgDir = QDir::homePath() + "/.config";
     QString autoDir = cfgDir + "/autostart";
-    QString desktopFile = autoDir + "/pixpinx.desktop";
+    QString desktopFile = autoDir + "/fanpin.desktop";
 
     if (!enabled) {
         if (QFile::exists(desktopFile)) {
@@ -31,7 +31,7 @@ bool syncAutostartDesktopEntry(bool enabled, const QString& execPath) {
         bin = QCoreApplication::applicationFilePath();
     }
     if (bin.isEmpty()) {
-        bin = QDir::homePath() + "/.local/bin/pixpinx";
+        bin = QDir::homePath() + "/.local/bin/fanpin";
     }
 
     QString content = QString(
@@ -39,8 +39,8 @@ bool syncAutostartDesktopEntry(bool enabled, const QString& execPath) {
         "Type=Application\n"
         "Name=FanPin\n"
         "GenericName=Screenshot, Pin, OCR & Screen Recorder\n"
-        "Comment=Native Linux X11 Screenshot, Pin-to-Screen, PP-OCRv4 Offline OCR & Screen Recorder\n"
-        "Exec=env QT_QPA_PLATFORM=xcb %1\n"
+        "Comment=Native Linux X11/Wayland Screenshot, Pin-to-Screen, PP-OCRv4 Offline OCR & Screen Recorder\n"
+        "Exec=%1\n"
         "Terminal=false\n"
         "Categories=Utility;Graphics;AudioVideo;\n"
         "StartupNotify=false\n"
@@ -73,7 +73,7 @@ ConfigManager::ConfigManager(const QString& customPath) {
     } else {
         QString cfgDir = QStandardPaths::writableLocation(QStandardPaths::ConfigLocation);
         if (cfgDir.isEmpty()) cfgDir = QDir::homePath() + "/.config";
-        path_ = cfgDir + "/pixpinx/config.json";
+        path_ = cfgDir + "/fanpin/config.json";
     }
     config_ = load();
 }
@@ -242,4 +242,4 @@ bool ConfigManager::save(const AppConfig& cfg) {
     return sf.commit();
 }
 
-} // namespace pixpinx
+} // namespace fanpin

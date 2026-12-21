@@ -5,11 +5,11 @@
 #include <algorithm>
 #include <limits>
 
-#ifdef PIXPINX_USE_ZBAR
+#ifdef FANPIN_USE_ZBAR
 #include <zbar.h>
 #endif
 
-namespace pixpinx {
+namespace fanpin {
 
 bool classifyQrUrl(const QString& rawText, QString* normalizedUrlOut) {
     QString s = rawText.trimmed();
@@ -41,7 +41,7 @@ bool classifyQrUrl(const QString& rawText, QString* normalizedUrlOut) {
     return false;
 }
 
-#ifdef PIXPINX_USE_ZBAR
+#ifdef FANPIN_USE_ZBAR
 namespace {
 std::vector<QrCodeResult> scanGrayscaleWithZbar(const QImage& gray) {
     std::vector<QrCodeResult> found;
@@ -110,7 +110,7 @@ std::vector<QrCodeResult> decodeQrCodes(const QImage& image) {
         return results;
     }
 
-#ifdef PIXPINX_USE_ZBAR
+#ifdef FANPIN_USE_ZBAR
     QImage gray = image.convertToFormat(QImage::Format_Grayscale8);
     results = scanGrayscaleWithZbar(gray);
 
@@ -147,4 +147,4 @@ std::vector<QrCodeResult> decodeQrCodes(const QImage& image) {
     return results;
 }
 
-} // namespace pixpinx
+} // namespace fanpin

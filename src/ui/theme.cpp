@@ -10,7 +10,7 @@
 #include <QStandardPaths>
 #include <QStyleHints>
 
-namespace pixpinx {
+namespace fanpin {
 
 QString detectSystemThemeName() {
 #if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
@@ -308,4 +308,4 @@ QString buildGlobalQss(const ThemeTokens& t) {
              t.danger, t.textSecondary, chevDown, chevUp);
 }
 
-} // namespace pixpinx
+} // namespace fanpin

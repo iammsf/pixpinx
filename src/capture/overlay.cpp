@@ -15,9 +15,10 @@
 #include <cmath>
 
 #include "core/clipboard.h"
+#include "core/platform.h"
 #include "ui/components.h"
 
-namespace pixpinx {
+namespace fanpin {
 
 namespace {
 constexpr int kHandleMargin = 8;
@@ -40,7 +41,11 @@ ScreenshotOverlay::ScreenshotOverlay(const QRect& desktopGeom,
       mode_(mode) {
     basePixmap_.setDevicePixelRatio(dpr_);
 
-    setWindowFlags(Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint | Qt::BypassWindowManagerHint);
+    Qt::WindowFlags flags = Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint;
+    if (!isWaylandRuntime()) {
+        flags |= Qt::BypassWindowManagerHint;
+    }
+    setWindowFlags(flags);
     setAttribute(Qt::WA_DeleteOnClose, true);
     setMouseTracking(true);
     setCursor(Qt::CrossCursor);
@@ -722,4 +727,4 @@ void ScreenshotOverlay::closeEvent(QCloseEvent* event) {
     QWidget::closeEvent(event);
 }
 
-} // namespace pixpinx
+} // namespace fanpin

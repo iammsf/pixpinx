@@ -14,7 +14,7 @@
 #include "ui/components.h"
 #include "ui/theme.h"
 
-namespace pixpinx {
+namespace fanpin {
 
 class LongCaptureBorderFrame : public QWidget {
     Q_OBJECT
@@ -100,4 +100,4 @@ private:
     QTimer* autoWatchTimer_ = nullptr;
 };
 
-} // namespace pixpinx
+} // namespace fanpin

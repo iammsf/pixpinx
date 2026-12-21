@@ -7,7 +7,7 @@
 #include <optional>
 #include <vector>
 
-namespace pixpinx {
+namespace fanpin {
 
 /**
  * Pure C++20 visual UI element detector for browser tabs, modals, cards, buttons, and inputs.
@@ -28,4 +28,4 @@ private:
     std::vector<uint8_t> edge_;
 };
 
-} // namespace pixpinx
+} // namespace fanpin

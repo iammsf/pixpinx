@@ -11,7 +11,7 @@
 #include <utility>
 #include <vector>
 
-namespace pixpinx {
+namespace fanpin {
 
 double computeBackoffWithJitter(int attempt, double baseDelaySec = 0.15, double maxDelaySec = 4.0, double jitterRatio = 0.5);
 
@@ -72,4 +72,4 @@ private:
     bool cleaned_{false};
 };
 
-} // namespace pixpinx
+} // namespace fanpin

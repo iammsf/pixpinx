@@ -14,7 +14,7 @@
 #include "ui/components.h"
 #include "ui/theme.h"
 
-namespace pixpinx {
+namespace fanpin {
 
 class RecordingRegionFrame : public QWidget {
     Q_OBJECT
@@ -78,4 +78,4 @@ private:
     QPoint dragOffset_;
 };
 
-} // namespace pixpinx
+} // namespace fanpin

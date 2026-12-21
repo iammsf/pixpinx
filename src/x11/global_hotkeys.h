@@ -12,7 +12,7 @@
 
 #include "core/reliability.h"
 
-namespace pixpinx {
+namespace fanpin {
 
 struct ParsedHotkey {
     unsigned int modifiers = 0;
@@ -47,4 +47,4 @@ private:
     std::thread worker_;
 };
 
-} // namespace pixpinx
+} // namespace fanpin

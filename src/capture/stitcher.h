@@ -5,7 +5,7 @@
 #include <QString>
 #include <utility>
 
-namespace pixpinx {
+namespace fanpin {
 
 class LongScreenshotStitcher {
 public:
@@ -38,4 +38,4 @@ private:
     QColor rightSidebarBg_;
 };
 
-} // namespace pixpinx
+} // namespace fanpin

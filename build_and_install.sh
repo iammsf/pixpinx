@@ -5,8 +5,8 @@ set -euo pipefail
 APP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BUILD_DIR="${APP_DIR}/build"
 PREFIX="${HOME}/.local"
-BIN_PATH="${PREFIX}/bin/pixpinx"
-DATA_DIR="${HOME}/.local/share/pixpinx"
+BIN_PATH="${PREFIX}/bin/fanpin"
+DATA_DIR="${HOME}/.local/share/fanpin"
 ORT_DIR="${DATA_DIR}/onnxruntime"
 MODELS_DIR="${DATA_DIR}/models"
 DESKTOP_DIR="${HOME}/.local/share/applications"
@@ -141,23 +141,23 @@ fi
 
 # Escalating graceful stop -> SIGTERM -> SIGKILL so binary replacement never hits ETXTBSY
 for _ in 1 2 3 4 5; do
-    if ! pgrep -u "$(id -u)" -x pixpinx >/dev/null 2>&1; then
+    if ! pgrep -u "$(id -u)" -x fanpin >/dev/null 2>&1; then
         break
     fi
     sleep 0.25
 done
-if pgrep -u "$(id -u)" -x pixpinx >/dev/null 2>&1; then
-    pkill -u "$(id -u)" -TERM -x pixpinx >/dev/null 2>&1 || true
+if pgrep -u "$(id -u)" -x fanpin >/dev/null 2>&1; then
+    pkill -u "$(id -u)" -TERM -x fanpin >/dev/null 2>&1 || true
     sleep 0.4
 fi
-if pgrep -u "$(id -u)" -x pixpinx >/dev/null 2>&1; then
-    pkill -u "$(id -u)" -KILL -x pixpinx >/dev/null 2>&1 || true
+if pgrep -u "$(id -u)" -x fanpin >/dev/null 2>&1; then
+    pkill -u "$(id -u)" -KILL -x fanpin >/dev/null 2>&1 || true
     sleep 0.2
 fi
 
 cmake --install "${BUILD_DIR}"
 
-cat > "${DESKTOP_DIR}/pixpinx.desktop" <<EOF
+cat > "${DESKTOP_DIR}/fanpin.desktop" <<EOF
 [Desktop Entry]
 Type=Application
 Name=FanPin
@@ -169,19 +169,19 @@ Categories=Utility;Graphics;AudioVideo;
 StartupNotify=false
 X-GNOME-Autostart-enabled=true
 EOF
-cp -f "${DESKTOP_DIR}/pixpinx.desktop" "${AUTOSTART_DIR}/pixpinx.desktop"
+cp -f "${DESKTOP_DIR}/fanpin.desktop" "${AUTOSTART_DIR}/fanpin.desktop"
 
 echo "[FanPin] 5/5 自动重启 FanPin 后台常驻实例..."
 X11_DISPLAY="${DISPLAY:-:0}"
-nohup setsid env QT_QPA_PLATFORM=xcb DISPLAY="${X11_DISPLAY}" "${BIN_PATH}" >/tmp/pixpinx.log 2>&1 </dev/null &
+nohup setsid env QT_QPA_PLATFORM=xcb DISPLAY="${X11_DISPLAY}" "${BIN_PATH}" >/tmp/fanpin.log 2>&1 </dev/null &
 sleep 0.5
 
-NEW_PID="$(pgrep -u "$(id -u)" -x pixpinx | head -n 1 || true)"
+NEW_PID="$(pgrep -u "$(id -u)" -x fanpin | head -n 1 || true)"
 echo ""
 if [[ -n "${NEW_PID}" ]]; then
     echo "[FanPin] 安装完成并已自动重启！(PID: ${NEW_PID} · DISPLAY=${X11_DISPLAY})"
 else
-    echo "[FanPin] 安装完成！未检测到活动 X11 图形会话，请在桌面环境下运行: pixpinx"
+    echo "[FanPin] 安装完成！未检测到活动 X11 图形会话，请在桌面环境下运行: fanpin"
 fi
-echo "  日志位置: /tmp/pixpinx.log"
+echo "  日志位置: /tmp/fanpin.log"
 echo "  默认热键: Ctrl+1 截图 | Ctrl+2 贴图 | Ctrl+Shift+R 启停录屏 | Q 二维码识别"

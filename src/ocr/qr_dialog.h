@@ -12,7 +12,7 @@
 #include "ocr/qr_decoder.h"
 #include "ui/components.h"
 
-namespace pixpinx {
+namespace fanpin {
 
 class QrPreviewWidget : public QWidget {
     Q_OBJECT
@@ -68,4 +68,4 @@ private:
     QPushButton* btnCopy_ = nullptr;
 };
 
-} // namespace pixpinx
+} // namespace fanpin

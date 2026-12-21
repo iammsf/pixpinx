@@ -9,7 +9,7 @@ set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)
 set(CMAKE_AUTOUIC OFF)
 
-find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets Network)
+find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets Network DBus)
 find_package(X11 REQUIRED)
 
 find_library(XCOMPOSITE_LIB Xcomposite)
@@ -23,25 +23,27 @@ endif()
 
 # Optional native ONNX Runtime (enables PP-OCRv4 C++ offline OCR)
 set(ONNXRUNTIME_ROOT "" CACHE PATH "Path to ONNX Runtime directory containing include/ and lib/")
-set(PIXPINX_HAS_ORT OFF)
+set(FANPIN_HAS_ORT OFF)
 if(ONNXRUNTIME_ROOT AND (EXISTS "${ONNXRUNTIME_ROOT}/include/onnxruntime_cxx_api.h" OR EXISTS "${ONNXRUNTIME_ROOT}/include/core/session/onnxruntime_cxx_api.h"))
     find_library(ORT_LIB onnxruntime PATHS "${ONNXRUNTIME_ROOT}/lib" NO_DEFAULT_PATH REQUIRED)
-    set(PIXPINX_HAS_ORT ON)
+    set(FANPIN_HAS_ORT ON)
     message(STATUS "FanPin: Native ONNX Runtime enabled (${ORT_LIB})")
 else()
     find_path(ORT_INC onnxruntime_cxx_api.h PATHS /usr/include /usr/local/include /usr/include/onnxruntime)
     find_library(ORT_LIB onnxruntime PATHS /usr/lib /usr/local/lib /usr/lib/x86_64-linux-gnu)
     if(ORT_INC AND ORT_LIB)
-        set(PIXPINX_HAS_ORT ON)
+        set(FANPIN_HAS_ORT ON)
         message(STATUS "FanPin: System ONNX Runtime enabled (${ORT_LIB})")
     else()
         message(STATUS "FanPin: ONNX Runtime not found; building with Tesseract fallback only")
     endif()
 endif()
 
-set(PIXPINX_CORE_SOURCES
+set(FANPIN_CORE_SOURCES
     src/core/reliability.h
     src/core/reliability.cpp
+    src/core/platform.h
+    src/core/platform.cpp
     src/core/config.h
     src/core/config.cpp
     src/core/clipboard.h
@@ -68,46 +70,47 @@ set(PIXPINX_CORE_SOURCES
     src/x11/global_hotkeys.cpp
 )
 
-add_library(pixpinx_core STATIC ${PIXPINX_CORE_SOURCES})
-target_include_directories(pixpinx_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src ${X11_INCLUDE_DIR})
-target_link_libraries(pixpinx_core PUBLIC
+add_library(fanpin_core STATIC ${FANPIN_CORE_SOURCES})
+target_include_directories(fanpin_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src ${X11_INCLUDE_DIR})
+target_link_libraries(fanpin_core PUBLIC
     Qt6::Core
     Qt6::Gui
     Qt6::Widgets
     Qt6::Network
+    Qt6::DBus
     ${X11_LIBRARIES}
     ${X11_XTest_LIB}
 )
 if(XCOMPOSITE_LIB)
-    target_compile_definitions(pixpinx_core PUBLIC PIXPINX_USE_XCOMPOSITE=1)
-    target_link_libraries(pixpinx_core PUBLIC ${XCOMPOSITE_LIB})
+    target_compile_definitions(fanpin_core PUBLIC FANPIN_USE_XCOMPOSITE=1)
+    target_link_libraries(fanpin_core PUBLIC ${XCOMPOSITE_LIB})
 endif()
 
-if(PIXPINX_HAS_ORT)
-    target_compile_definitions(pixpinx_core PUBLIC PIXPINX_USE_ONNXRUNTIME=1)
+if(FANPIN_HAS_ORT)
+    target_compile_definitions(fanpin_core PUBLIC FANPIN_USE_ONNXRUNTIME=1)
     if(ONNXRUNTIME_ROOT)
-        target_include_directories(pixpinx_core PUBLIC "${ONNXRUNTIME_ROOT}/include" "${ONNXRUNTIME_ROOT}/include/core/session")
+        target_include_directories(fanpin_core PUBLIC "${ONNXRUNTIME_ROOT}/include" "${ONNXRUNTIME_ROOT}/include/core/session")
         set(CMAKE_INSTALL_RPATH "${ONNXRUNTIME_ROOT}/lib")
         set(CMAKE_BUILD_RPATH "${ONNXRUNTIME_ROOT}/lib")
     else()
-        target_include_directories(pixpinx_core PUBLIC "${ORT_INC}")
+        target_include_directories(fanpin_core PUBLIC "${ORT_INC}")
     endif()
-    target_link_libraries(pixpinx_core PUBLIC "${ORT_LIB}")
+    target_link_libraries(fanpin_core PUBLIC "${ORT_LIB}")
 endif()
 
 
 find_path(ZBAR_INCLUDE_DIR zbar.h PATHS /usr/include /usr/local/include)
 find_library(ZBAR_LIB zbar PATHS /usr/lib /usr/local/lib /usr/lib/x86_64-linux-gnu)
 if(ZBAR_INCLUDE_DIR AND ZBAR_LIB)
-    target_compile_definitions(pixpinx_core PUBLIC PIXPINX_USE_ZBAR=1)
-    target_include_directories(pixpinx_core PUBLIC "${ZBAR_INCLUDE_DIR}")
-    target_link_libraries(pixpinx_core PUBLIC "${ZBAR_LIB}")
+    target_compile_definitions(fanpin_core PUBLIC FANPIN_USE_ZBAR=1)
+    target_include_directories(fanpin_core PUBLIC "${ZBAR_INCLUDE_DIR}")
+    target_link_libraries(fanpin_core PUBLIC "${ZBAR_LIB}")
     message(STATUS "FanPin: Native ZBar QR decoder enabled (${ZBAR_LIB})")
 else()
     message(STATUS "FanPin: libzbar not found; QR decoding disabled")
 endif()
 
-set(PIXPINX_UI_SOURCES
+set(FANPIN_UI_SOURCES
     src/ui/components.h
     src/ui/components.cpp
     src/ui/toolbar.h
@@ -132,12 +135,12 @@ set(PIXPINX_UI_SOURCES
     src/main.cpp
 )
 
-add_executable(pixpinx ${PIXPINX_UI_SOURCES})
-target_link_libraries(pixpinx PRIVATE pixpinx_core)
+add_executable(fanpin ${FANPIN_UI_SOURCES})
+target_link_libraries(fanpin PRIVATE fanpin_core)
 
-install(TARGETS pixpinx RUNTIME DESTINATION bin)
+install(TARGETS fanpin RUNTIME DESTINATION bin)
 
 enable_testing()
-add_executable(pixpinx_tests tests/test_core.cpp)
-target_link_libraries(pixpinx_tests PRIVATE pixpinx_core)
-add_test(NAME pixpinx_core_tests COMMAND pixpinx_tests)
+add_executable(fanpin_tests tests/test_core.cpp)
+target_link_libraries(fanpin_tests PRIVATE fanpin_core)
+add_test(NAME fanpin_core_tests COMMAND fanpin_tests)

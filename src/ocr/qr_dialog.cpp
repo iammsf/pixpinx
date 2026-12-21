@@ -12,7 +12,7 @@
 
 #include "core/clipboard.h"
 
-namespace pixpinx {
+namespace fanpin {
 
 QrPreviewWidget::QrPreviewWidget(const QImage& image,
                                  const std::vector<QrCodeResult>& results,
@@ -289,4 +289,4 @@ void QrResultDialog::copyAll() {
     UnifiedToast::showMessage(QString("已复制全部 %1 个二维码内容").arg(results_.size()), theme_, "success", 1600);
 }
 
-} // namespace pixpinx
+} // namespace fanpin

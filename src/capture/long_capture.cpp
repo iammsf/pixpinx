@@ -19,12 +19,17 @@
 
 #include "core/clipboard.h"
 #include "x11/x11_helper.h"
+#include "core/platform.h"
 
-namespace pixpinx {
+namespace fanpin {
 
 LongCaptureBorderFrame::LongCaptureBorderFrame(const QRect& region, const ThemeTokens& theme)
     : QWidget(nullptr), theme_(theme) {
-    setWindowFlags(Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint | Qt::Tool | Qt::WindowTransparentForInput | Qt::BypassWindowManagerHint);
+    Qt::WindowFlags flags = Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint | Qt::Tool | Qt::WindowTransparentForInput;
+    if (!isWaylandRuntime()) {
+        flags |= Qt::BypassWindowManagerHint;
+    }
+    setWindowFlags(flags);
     setAttribute(Qt::WA_TranslucentBackground, true);
     setGeometry(region.adjusted(-5, -5, 5, 5));
 }
@@ -372,7 +377,7 @@ void LongCaptureSession::grabAndStitch() {
     if (!capturing_) return;
 
     // Zero-flicker XComposite capture: reads every underlying X11 window pixmap directly
-    // and skips ALL PixPinX windows — never hides/blinks the panel or focus target!
+    // and skips ALL FanPin windows — never hides/blinks the panel or focus target!
     QImage frame = captureScreenRegionExcludingSelf(region_);
 
     auto [ok, msg] = stitcher_.appendFrame(frame);
@@ -470,4 +475,4 @@ void LongCaptureSession::closeEvent(QCloseEvent* event) {
     QFrame::closeEvent(event);
 }
 
-} // namespace pixpinx
+} // namespace fanpin

@@ -2,7 +2,7 @@
 
 #include <QString>
 
-namespace pixpinx {
+namespace fanpin {
 
 struct HotkeyConfig {
     QString capture = "Ctrl+1";
@@ -75,4 +75,4 @@ private:
     AppConfig config_;
 };
 
-} // namespace pixpinx
+} // namespace fanpin

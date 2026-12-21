@@ -4,13 +4,14 @@
 #include <QTimer>
 
 #include "core/clipboard.h"
+#include "core/platform.h"
 #include "ocr/ocr_dialog.h"
 #include "ocr/qr_dialog.h"
 #include "ui/components.h"
 #include "ui/icons.h"
 #include "x11/x11_helper.h"
 
-namespace pixpinx {
+namespace fanpin {
 
 AppController::AppController(QApplication* app, const QString& ipcName, QObject* parent)
     : QObject(parent),
@@ -21,6 +22,12 @@ AppController::AppController(QApplication* app, const QString& ipcName, QObject*
       ocrEngine_(config_.ocr.languages) {
     applyTheme();
     syncAutostartDesktopEntry(config_.autoStart);
+    if (isWaylandRuntime()) {
+        const auto caps = probeWaylandCapabilities();
+        qInfo().noquote() << QString("[platform] Backend=Wayland (%1)").arg(formatWaylandCapabilitiesSummary(caps));
+    } else {
+        qInfo().noquote() << QString("[platform] Backend=%1").arg(sessionBackendName());
+    }
     auto* themeWatch = new QTimer(this);
     themeWatch->setInterval(4000);
     connect(themeWatch, &QTimer::timeout, this, [this]() {
@@ -289,4 +296,4 @@ void AppController::quitApp() {
     app_->quit();
 }
 
-} // namespace pixpinx
+} // namespace fanpin

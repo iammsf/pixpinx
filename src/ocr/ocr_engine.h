@@ -7,7 +7,7 @@
 #include <memory>
 #include <vector>
 
-namespace pixpinx {
+namespace fanpin {
 
 struct OcrBox {
     QString text;
@@ -49,4 +49,4 @@ private:
     QString modelsDir_;
 };
 
-} // namespace pixpinx
+} // namespace fanpin

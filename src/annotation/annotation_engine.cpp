@@ -9,7 +9,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace pixpinx {
+namespace fanpin {
 
 double mosaicBrushDiameter(int strokeWidth) {
     return std::max(14.0, strokeWidth * 8.0);
@@ -286,4 +286,4 @@ void renderAnnotations(QPainter& painter,
     painter.restore();
 }
 
-} // namespace pixpinx
+} // namespace fanpin

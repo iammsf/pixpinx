@@ -20,20 +20,20 @@
 
 #include "core/reliability.h"
 
-#ifdef PIXPINX_USE_ONNXRUNTIME
+#ifdef FANPIN_USE_ONNXRUNTIME
 #include <onnxruntime_cxx_api.h>
 #endif
 
-namespace pixpinx {
+namespace fanpin {
 
 QString defaultModelsDir() {
     QString data = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation);
     if (data.isEmpty()) data = QDir::homePath() + "/.local/share";
-    return data + "/pixpinx/models";
+    return data + "/fanpin/models";
 }
 
 bool isPpOcrV4Available(const QString& modelsDir) {
-#ifndef PIXPINX_USE_ONNXRUNTIME
+#ifndef FANPIN_USE_ONNXRUNTIME
     Q_UNUSED(modelsDir);
     return false;
 #else
@@ -141,7 +141,7 @@ QString formatReadingOrderText(std::vector<OcrBox>& boxes) {
     return lines.join('\n');
 }
 
-#ifdef PIXPINX_USE_ONNXRUNTIME
+#ifdef FANPIN_USE_ONNXRUNTIME
 struct PpOcrSessionCache {
     std::mutex mu;
     QString loadedDir;
@@ -165,7 +165,7 @@ struct PpOcrSessionCache {
 
         try {
             if (!env) {
-                env = std::make_unique<Ort::Env>(ORT_LOGGING_LEVEL_WARNING, "PixPinX_PPOCRv4");
+                env = std::make_unique<Ort::Env>(ORT_LOGGING_LEVEL_WARNING, "FanPin_PPOCRv4");
             }
             Ort::SessionOptions opts;
             opts.SetIntraOpNumThreads(4);
@@ -305,7 +305,7 @@ OcrResult OfflineOcrEngine::recognizePpOcrV4(const QImage& image) const {
     QElapsedTimer timer;
     timer.start();
 
-#ifndef PIXPINX_USE_ONNXRUNTIME
+#ifndef FANPIN_USE_ONNXRUNTIME
     Q_UNUSED(image);
     res.error = "当前二进制未编译 ONNX Runtime 支持";
     return res;
@@ -539,7 +539,7 @@ OcrResult OfflineOcrEngine::recognizeTesseract(const QImage& image) const {
     }
 
     QTemporaryFile tmpFile;
-    tmpFile.setFileTemplate(QDir::tempPath() + "/pixpinx_ocr_XXXXXX.png");
+    tmpFile.setFileTemplate(QDir::tempPath() + "/fanpin_ocr_XXXXXX.png");
     if (!tmpFile.open() || !image.save(&tmpFile, "PNG")) {
         res.error = "写入临时图像失败";
         return res;
@@ -561,4 +561,4 @@ OcrResult OfflineOcrEngine::recognizeTesseract(const QImage& image) const {
     return res;
 }
 
-} // namespace pixpinx
+} // namespace fanpin

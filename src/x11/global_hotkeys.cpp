@@ -1,4 +1,5 @@
 #include "x11/global_hotkeys.h"
+#include "core/platform.h"
 
 #include <QStringList>
 #include <cerrno>
@@ -13,7 +14,7 @@
 #undef None
 #undef Status
 
-namespace pixpinx {
+namespace fanpin {
 
 namespace {
 thread_local int g_lastGrabErrorCode = 0;
@@ -105,6 +106,13 @@ void X11GlobalHotkeyManager::stop() {
 }
 
 void X11GlobalHotkeyManager::runLoop() {
+    if (isWaylandRuntime()) {
+        std::fprintf(stderr,
+                     "[hotkeys] Wayland session detected: X11 XGrabKey is disabled. "
+                     "Bind compositor shortcuts to `fanpin --capture`, `--pin`, `--ocr`, `--record`, `--long-capture`.\n");
+        std::fflush(stderr);
+        return;
+    }
     int attempt = 0;
     const unsigned int ignoredMasks[4] = {0, LockMask, Mod2Mask, LockMask | Mod2Mask};
 
@@ -261,4 +269,4 @@ void X11GlobalHotkeyManager::runLoop() {
     }
 }
 
-} // namespace pixpinx
+} // namespace fanpin

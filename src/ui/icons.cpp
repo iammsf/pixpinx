@@ -9,7 +9,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace pixpinx {
+namespace fanpin {
 
 QPixmap renderVectorIcon(const QString& name, const QString& colorHex, int size, double dpr) {
     int px = std::max(12, static_cast<int>(std::lround(size * dpr)));
@@ -187,4 +187,4 @@ QIcon makeVectorIcon(const QString& name, const QString& colorHex, int size) {
     return QIcon(renderVectorIcon(name, colorHex, size));
 }
 
-} // namespace pixpinx
+} // namespace fanpin

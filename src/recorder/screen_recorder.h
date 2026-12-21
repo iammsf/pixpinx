@@ -9,7 +9,7 @@
 
 #include "core/config.h"
 
-namespace pixpinx {
+namespace fanpin {
 
 enum class RecorderState { Idle, Recording, Paused, Finalizing };
 
@@ -56,4 +56,4 @@ private:
     double pausedTotalSec_ = 0.0;
 };
 
-} // namespace pixpinx
+} // namespace fanpin

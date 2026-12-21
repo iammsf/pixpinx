@@ -5,7 +5,7 @@
 #include <cmath>
 #include <vector>
 
-namespace pixpinx {
+namespace fanpin {
 
 namespace {
 
@@ -597,4 +597,4 @@ std::pair<int, double> LongScreenshotStitcher::findVerticalShift(const QImage& c
     return {bestDelta, bestScore};
 }
 
-} // namespace pixpinx
+} // namespace fanpin

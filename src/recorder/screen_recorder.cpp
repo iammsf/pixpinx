@@ -1,9 +1,12 @@
 #include "recorder/screen_recorder.h"
+#include "core/platform.h"
 
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
+#include <QGuiApplication>
 #include <QProcess>
+#include <QScreen>
 #include <QStandardPaths>
 #include <algorithm>
 #include <chrono>
@@ -21,7 +24,7 @@
 
 #include "core/reliability.h"
 
-namespace pixpinx {
+namespace fanpin {
 
 QString resolveSystemMonitorSource() {
     QString pactl = QStandardPaths::findExecutable("pactl");
@@ -101,12 +104,25 @@ QRect alignEvenRegion(const QRect& region) {
     int w = std::max(16, region.width());
     int h = std::max(16, region.height());
 
-    // Clamp strictly inside X11 physical root screen bounds so x11grab never fails by 1px on HiDPI rounding!
-    if (Display* dpy = XOpenDisplay(nullptr)) {
-        int scr = DefaultScreen(dpy);
-        int maxW = DisplayWidth(dpy, scr);
-        int maxH = DisplayHeight(dpy, scr);
-        XCloseDisplay(dpy);
+    // Clamp strictly inside physical root screen bounds so x11grab/Wayland never fails by 1px on HiDPI rounding!
+    if (!isWaylandRuntime()) {
+        if (Display* dpy = XOpenDisplay(nullptr)) {
+            int scr = DefaultScreen(dpy);
+            int maxW = DisplayWidth(dpy, scr);
+            int maxH = DisplayHeight(dpy, scr);
+            XCloseDisplay(dpy);
+            if (maxW >= 32 && maxH >= 32) {
+                x = std::clamp(x, 0, maxW - 16);
+                y = std::clamp(y, 0, maxH - 16);
+                w = std::min(w, maxW - x);
+                h = std::min(h, maxH - y);
+            }
+        }
+    } else if (auto* screen = QGuiApplication::primaryScreen()) {
+        const QSize sz = screen->size();
+        const double dpr = screen->devicePixelRatio() > 0.1 ? screen->devicePixelRatio() : 1.0;
+        const int maxW = static_cast<int>(sz.width() * dpr);
+        const int maxH = static_cast<int>(sz.height() * dpr);
         if (maxW >= 32 && maxH >= 32) {
             x = std::clamp(x, 0, maxW - 16);
             y = std::clamp(y, 0, maxH - 16);
@@ -254,6 +270,12 @@ double X11ScreenRecorder::elapsedSeconds() const {
 }
 
 QString X11ScreenRecorder::start(const QRect& region, QString* errOut) {
+    if (isWaylandRuntime() && !std::getenv("DISPLAY")) {
+        if (errOut) {
+            *errOut = "当前 Wayland 会话无 XWayland (DISPLAY 未设置)，FFmpeg x11grab 不可用（需 PipeWire Portal 或 wf-recorder）";
+        }
+        return {};
+    }
     QString ffmpeg = QStandardPaths::findExecutable("ffmpeg");
     if (ffmpeg.isEmpty()) {
         if (errOut) *errOut = "未找到 ffmpeg，请先运行: sudo apt install ffmpeg";
@@ -274,7 +296,7 @@ QString X11ScreenRecorder::start(const QRect& region, QString* errOut) {
     bool isGif = (ext == "gif");
     QString targetPath = finalOutput_;
     if (isGif) {
-        tempCapture_ = QDir::tempPath() + "/pixpinx_rec_" + stamp + ".mkv";
+        tempCapture_ = QDir::tempPath() + "/fanpin_rec_" + stamp + ".mkv";
         targetPath = tempCapture_;
     } else {
         tempCapture_.clear();
@@ -320,7 +342,7 @@ QString X11ScreenRecorder::start(const QRect& region, QString* errOut) {
             ::dup2(devNull, STDOUT_FILENO);
             ::close(devNull);
         }
-        int logFd = ::open("/tmp/pixpinx_ffmpeg.log", O_WRONLY | O_CREAT | O_TRUNC, 0600);
+        int logFd = ::open("/tmp/fanpin_ffmpeg.log", O_WRONLY | O_CREAT | O_TRUNC, 0600);
         if (logFd >= 0) {
             ::dup2(logFd, STDERR_FILENO);
             ::close(logFd);
@@ -500,4 +522,4 @@ void X11ScreenRecorder::resetState() {
     ResourceGuard::global().unregisterCleanup("ffmpeg_recorder");
 }
 
-} // namespace pixpinx
+} // namespace fanpin

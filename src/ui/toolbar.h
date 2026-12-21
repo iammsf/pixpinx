@@ -9,7 +9,7 @@
 #include "ui/components.h"
 #include "ui/theme.h"
 
-namespace pixpinx {
+namespace fanpin {
 
 inline const QStringList kAnnotationColors = {
     "#EF4444", "#F59E0B", "#22C55E", "#3B82F6", "#A855F7", "#FFFFFF", "#181A20"
@@ -62,4 +62,4 @@ private:
     QMap<int, QPushButton*> strokeBtns_;
 };
 
-} // namespace pixpinx
+} // namespace fanpin

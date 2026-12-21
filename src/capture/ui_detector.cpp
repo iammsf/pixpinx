@@ -4,7 +4,7 @@
 #include <cmath>
 #include <queue>
 
-namespace pixpinx {
+namespace fanpin {
 
 void VisualUiDetector::prepare(const QImage& baseImage, double dpr) {
     dpr_ = dpr > 0.1 ? dpr : 1.0;
@@ -135,4 +135,4 @@ std::optional<QRect> VisualUiDetector::detectElementAt(const QPoint& localLogica
     return QRect(rx, ry, rw, rh).intersected(pBounds);
 }
 
-} // namespace pixpinx
+} // namespace fanpin

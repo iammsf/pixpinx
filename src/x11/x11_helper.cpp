@@ -1,4 +1,5 @@
 #include "x11/x11_helper.h"
+#include "core/platform.h"
 
 #include <QGuiApplication>
 #include <QPainter>
@@ -13,7 +14,7 @@
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
 #include <X11/extensions/XTest.h>
-#ifdef PIXPINX_USE_XCOMPOSITE
+#ifdef FANPIN_USE_XCOMPOSITE
 #include <X11/extensions/Xcomposite.h>
 #endif
 #include <X11/keysym.h>
@@ -23,7 +24,7 @@
 #undef KeyPress
 #undef KeyRelease
 
-namespace pixpinx {
+namespace fanpin {
 
 namespace {
 thread_local bool g_x11ErrorOccurred = false;
@@ -74,6 +75,9 @@ double getPrimaryDevicePixelRatio() {
 
 void X11WindowDetector::refresh(uint64_t excludeWindowId, double dpr) {
     cached_.clear();
+    if (isWaylandRuntime()) {
+        return;
+    }
     double invDpr = 1.0 / (dpr > 0.1 ? dpr : 1.0);
 
     Display* dpy = XOpenDisplay(nullptr);
@@ -236,6 +240,17 @@ QRect getVirtualDesktopGeometry() {
 }
 
 QImage captureVirtualDesktop(QRect* outLogicalGeom, double* outDpr) {
+    if (isWaylandRuntime()) {
+        QString err;
+        QImage img = captureWaylandDesktop(outLogicalGeom, outDpr, &err);
+        if (!img.isNull()) {
+            return img;
+        }
+        QRect geom = getVirtualDesktopGeometry();
+        if (outLogicalGeom) *outLogicalGeom = geom;
+        if (outDpr) *outDpr = getPrimaryDevicePixelRatio();
+        return QImage(std::max(1, geom.width()), std::max(1, geom.height()), QImage::Format_RGBA8888);
+    }
     QRect geom = getVirtualDesktopGeometry();
     double dpr = getPrimaryDevicePixelRatio();
     if (outLogicalGeom) *outLogicalGeom = geom;
@@ -244,6 +259,26 @@ QImage captureVirtualDesktop(QRect* outLogicalGeom, double* outDpr) {
 }
 
 QImage captureScreenRegion(const QRect& globalLogicalRect) {
+    if (isWaylandRuntime()) {
+        QRect deskGeom;
+        double dpr = 1.0;
+        QImage full = captureWaylandDesktop(&deskGeom, &dpr);
+        if (!full.isNull() && globalLogicalRect.width() > 0 && globalLogicalRect.height() > 0) {
+            QRect local = globalLogicalRect.translated(-deskGeom.topLeft());
+            const double imgDpr = full.devicePixelRatio() > 0.1 ? full.devicePixelRatio() : dpr;
+            QRect pxRect(static_cast<int>(std::lround(local.x() * imgDpr)),
+                         static_cast<int>(std::lround(local.y() * imgDpr)),
+                         std::max(1, static_cast<int>(std::lround(local.width() * imgDpr))),
+                         std::max(1, static_cast<int>(std::lround(local.height() * imgDpr))));
+            pxRect = pxRect.intersected(full.rect());
+            if (!pxRect.isEmpty()) {
+                QImage cropped = full.copy(pxRect);
+                cropped.setDevicePixelRatio(imgDpr);
+                return cropped;
+            }
+        }
+        return QImage(std::max(1, globalLogicalRect.width()), std::max(1, globalLogicalRect.height()), QImage::Format_RGBA8888);
+    }
     auto* screen = QGuiApplication::primaryScreen();
     if (!screen || globalLogicalRect.width() <= 0 || globalLogicalRect.height() <= 0) {
         return QImage(std::max(1, globalLogicalRect.width()), std::max(1, globalLogicalRect.height()), QImage::Format_RGB32);
@@ -256,7 +291,10 @@ QImage captureScreenRegion(const QRect& globalLogicalRect) {
 }
 
 QImage captureScreenRegionExcludingSelf(const QRect& globalLogicalRect) {
-#ifdef PIXPINX_USE_XCOMPOSITE
+    if (isWaylandRuntime()) {
+        return captureScreenRegion(globalLogicalRect);
+    }
+#ifdef FANPIN_USE_XCOMPOSITE
     if (globalLogicalRect.width() <= 0 || globalLogicalRect.height() <= 0) {
         return captureScreenRegion(globalLogicalRect);
     }
@@ -306,7 +344,7 @@ QImage captureScreenRegionExcludingSelf(const QRect& globalLogicalRect) {
             QRect inter = winRect.intersected(physRegion);
             if (inter.isEmpty()) continue;
 
-            // Skip EVERY window owned by PixPinX (floating panel, border, focus target, toasts)
+            // Skip EVERY window owned by FanPin (floating panel, border, focus target, toasts)
             if (windowBelongsToPid(dpy, w, atomPid, selfPid, 0)) {
                 continue;
             }
@@ -358,6 +396,7 @@ QImage captureScreenRegionExcludingSelf(const QRect& globalLogicalRect) {
 }
 
 bool sendX11Scroll(bool vertical, int steps) {
+    if (isWaylandRuntime()) return false;
     Display* dpy = XOpenDisplay(nullptr);
     if (!dpy) return false;
     int button = vertical ? 5 : 7;
@@ -371,6 +410,7 @@ bool sendX11Scroll(bool vertical, int steps) {
 }
 
 bool isX11EscapePressed() {
+    if (isWaylandRuntime()) return false;
     Display* dpy = XOpenDisplay(nullptr);
     if (!dpy) return false;
     KeyCode esc = XKeysymToKeycode(dpy, XK_Escape);
@@ -381,4 +421,4 @@ bool isX11EscapePressed() {
     return (keys[esc / 8] & (1 << (esc % 8))) != 0;
 }
 
-} // namespace pixpinx
+} // namespace fanpin

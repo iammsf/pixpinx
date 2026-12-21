@@ -2,7 +2,7 @@
 
 #include <QString>
 
-namespace pixpinx {
+namespace fanpin {
 
 struct ThemeTokens {
     QString name;
@@ -31,4 +31,4 @@ QString detectSystemThemeName();
 ThemeTokens getTheme(const QString& name);
 QString buildGlobalQss(const ThemeTokens& t);
 
-} // namespace pixpinx
+} // namespace fanpin

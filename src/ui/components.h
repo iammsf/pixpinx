@@ -10,7 +10,7 @@
 
 #include "ui/theme.h"
 
-namespace pixpinx {
+namespace fanpin {
 
 class IconToolButton : public QToolButton {
     Q_OBJECT
@@ -81,4 +81,4 @@ public:
     static void showMessage(const QString& message, const ThemeTokens& theme, const QString& kind = "info", int durationMs = 2000);
 };
 
-} // namespace pixpinx
+} // namespace fanpin

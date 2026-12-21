@@ -18,9 +18,11 @@
 #include <cmath>
 
 #include "core/clipboard.h"
+#include "core/platform.h"
 #include "ui/components.h"
+#include <QWindow>
 
-namespace pixpinx {
+namespace fanpin {
 
 QImage renderTextCardImage(const QString& text, const ThemeTokens& theme) {
     QStringList lines = text.split('\n');
@@ -80,7 +82,7 @@ PinWindow::PinWindow(const QImage& image,
       displayImage_(image),
       opacity_(config.pin.defaultOpacity),
       textSelectEnabled_(config.pin.textSelectableDefault) {
-    qRegisterMetaType<pixpinx::OcrResult>("pixpinx::OcrResult");
+    qRegisterMetaType<fanpin::OcrResult>("fanpin::OcrResult");
     setWindowFlags(Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint | Qt::Tool);
     setAttribute(Qt::WA_DeleteOnClose, true);
     setMouseTracking(true);
@@ -183,6 +185,10 @@ void PinWindow::mousePressEvent(QMouseEvent* event) {
             return;
         }
         selectedIndices_.clear();
+        if (isWaylandRuntime() && windowHandle() && windowHandle()->startSystemMove()) {
+            event->accept();
+            return;
+        }
         draggingWindow_ = true;
         dragOffset_ = event->globalPosition().toPoint() - frameGeometry().topLeft();
         setCursor(Qt::ClosedHandCursor);
@@ -389,4 +395,4 @@ void PinWindow::closeEvent(QCloseEvent* event) {
     QWidget::closeEvent(event);
 }
 
-} // namespace pixpinx
+} // namespace fanpin

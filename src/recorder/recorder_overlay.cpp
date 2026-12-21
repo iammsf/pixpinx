@@ -11,14 +11,19 @@
 #include <cmath>
 
 #include "core/clipboard.h"
+#include "core/platform.h"
 #include "x11/x11_helper.h"
 
-namespace pixpinx {
+namespace fanpin {
 
 RecordingRegionFrame::RecordingRegionFrame(const QRect& logicalRegion, const ThemeTokens& theme)
     : QWidget(nullptr), logicalRegion_(logicalRegion), theme_(theme) {
-    setWindowFlags(Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint | Qt::Tool |
-                   Qt::WindowTransparentForInput | Qt::BypassWindowManagerHint);
+    Qt::WindowFlags flags = Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint | Qt::Tool |
+                            Qt::WindowTransparentForInput;
+    if (!isWaylandRuntime()) {
+        flags |= Qt::BypassWindowManagerHint;
+    }
+    setWindowFlags(flags);
     setAttribute(Qt::WA_TranslucentBackground, true);
     // Expand 4px strictly outside the capture region; BypassWindowManagerHint prevents WM clamping inside capture area
     setGeometry(logicalRegion.adjusted(-4, -4, 4, 4));
@@ -280,4 +285,4 @@ void RecordingSessionBar::closeEvent(QCloseEvent* event) {
     QFrame::closeEvent(event);
 }
 
-} // namespace pixpinx
+} // namespace fanpin

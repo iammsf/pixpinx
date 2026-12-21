@@ -5,7 +5,7 @@
 #include <QString>
 #include <vector>
 
-namespace pixpinx {
+namespace fanpin {
 
 struct QrCodeResult {
     QString text;
@@ -18,4 +18,4 @@ struct QrCodeResult {
 bool classifyQrUrl(const QString& text, QString* normalizedUrlOut = nullptr);
 std::vector<QrCodeResult> decodeQrCodes(const QImage& image);
 
-} // namespace pixpinx
+} // namespace fanpin

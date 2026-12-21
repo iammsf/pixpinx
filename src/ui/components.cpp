@@ -14,7 +14,7 @@
 
 #include "ui/icons.h"
 
-namespace pixpinx {
+namespace fanpin {
 
 IconToolButton::IconToolButton(const QString& iconName,
                                const QString& tooltip,
@@ -313,4 +313,4 @@ void UnifiedToast::showMessage(const QString& message, const ThemeTokens& theme,
     QTimer::singleShot(durationMs, toast, &QWidget::close);
 }
 
-} // namespace pixpinx
+} // namespace fanpin

@@ -14,7 +14,7 @@
 #include "ocr/ocr_engine.h"
 #include "ui/theme.h"
 
-namespace pixpinx {
+namespace fanpin {
 
 QImage renderTextCardImage(const QString& text, const ThemeTokens& theme);
 QImage renderColorCardImage(const QColor& col, const ThemeTokens& theme);
@@ -81,4 +81,4 @@ private:
     OcrWorker* ocrWorker_ = nullptr;
 };
 
-} // namespace pixpinx
+} // namespace fanpin

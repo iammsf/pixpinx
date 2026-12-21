@@ -17,7 +17,7 @@
 #include "ocr/qr_decoder.h"
 #include "x11/x11_helper.h"
 
-namespace pixpinx {
+namespace fanpin {
 
 class ScreenshotOverlay : public QWidget {
     Q_OBJECT
@@ -33,7 +33,7 @@ public:
 signals:
     void pinRequested(const QImage& img, const QPoint& globalTopLeft);
     void ocrRequested(const QImage& img);
-    void qrRequested(const QImage& img, const std::vector<pixpinx::QrCodeResult>& results);
+    void qrRequested(const QImage& img, const std::vector<fanpin::QrCodeResult>& results);
     void longCaptureRequested(const QRect& globalLogicalRect);
     void recordRequested(const QRect& globalPhysicalRect);
     void overlayClosed();
@@ -104,4 +104,4 @@ private:
     std::vector<QrCodeResult> detectedQrs_;
 };
 
-} // namespace pixpinx
+} // namespace fanpin

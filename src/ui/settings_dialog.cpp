@@ -8,7 +8,7 @@
 
 #include "ocr/ocr_engine.h"
 
-namespace pixpinx {
+namespace fanpin {
 
 SettingsDialog::SettingsDialog(const AppConfig& config, const ThemeTokens& theme, QWidget* parent)
     : UnifiedDialog("FanPin 偏好设置", theme, parent), config_(config) {
@@ -91,7 +91,7 @@ void SettingsDialog::buildGeneralTab() {
     ocrAutoCopy_->setChecked(config_.ocr.autoCopy);
     form->addRow("", ocrAutoCopy_);
 
-    autoStartCheck_ = new QCheckBox("开机自动启动 (登录 X11 桌面时后台常驻)", tab);
+    autoStartCheck_ = new QCheckBox("开机自动启动 (登录桌面时后台常驻)", tab);
     autoStartCheck_->setChecked(config_.autoStart);
     form->addRow("", autoStartCheck_);
 
@@ -146,7 +146,7 @@ void SettingsDialog::buildCapturePinTab() {
     capFmt_->setCurrentIndex(std::max(0, capFmt_->findData(config_.capture.imageFormat)));
     form->addRow("默认图片格式:", capFmt_);
 
-    autoWin_ = new QCheckBox("截图时自动识别 X11 窗口边界", tab);
+    autoWin_ = new QCheckBox("截图时自动识别窗口边界 (X11)", tab);
     autoWin_->setChecked(config_.capture.autoDetectWindows);
     form->addRow("", autoWin_);
 
@@ -261,4 +261,4 @@ void SettingsDialog::onSave() {
     accept();
 }
 
-} // namespace pixpinx
+} // namespace fanpin

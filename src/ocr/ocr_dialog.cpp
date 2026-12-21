@@ -4,7 +4,7 @@
 
 #include "core/clipboard.h"
 
-namespace pixpinx {
+namespace fanpin {
 
 OcrWorker::OcrWorker(const OfflineOcrEngine& engine, const QImage& image, QObject* parent)
     : QThread(parent), engine_(engine), image_(image) {}
@@ -22,7 +22,7 @@ OcrResultDialog::OcrResultDialog(const QImage& image,
       engine_(engine),
       image_(image),
       autoCopy_(autoCopy) {
-    qRegisterMetaType<pixpinx::OcrResult>("pixpinx::OcrResult");
+    qRegisterMetaType<fanpin::OcrResult>("fanpin::OcrResult");
     setAttribute(Qt::WA_DeleteOnClose, true);
     resize(540, 400);
 
@@ -102,4 +102,4 @@ void OcrResultDialog::onOcrDone(const OcrResult& res) {
     }
 }
 
-} // namespace pixpinx
+} // namespace fanpin

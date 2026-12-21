@@ -6,7 +6,7 @@
 #include <cstdlib>
 #include <iostream>
 
-namespace pixpinx {
+namespace fanpin {
 
 double computeBackoffWithJitter(int attempt, double baseDelaySec, double maxDelaySec, double jitterRatio) {
     thread_local std::mt19937 rng(std::random_device{}());
@@ -126,4 +126,4 @@ void ResourceGuard::installSignalHandlers() {
     std::signal(SIGTERM, handleTerminationSignal);
 }
 
-} // namespace pixpinx
+} // namespace fanpin

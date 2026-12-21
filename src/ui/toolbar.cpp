@@ -6,7 +6,7 @@
 #include <utility>
 #include <vector>
 
-namespace pixpinx {
+namespace fanpin {
 
 CaptureToolbar::CaptureToolbar(const ThemeTokens& theme, QWidget* parent)
     : QFrame(parent), theme_(theme) {
@@ -226,4 +226,4 @@ void AnnotationSubBar::refreshStyles() {
     }
 }
 
-} // namespace pixpinx
+} // namespace fanpin

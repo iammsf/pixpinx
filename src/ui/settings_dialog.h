@@ -11,7 +11,7 @@
 #include "core/config.h"
 #include "ui/components.h"
 
-namespace pixpinx {
+namespace fanpin {
 
 class SettingsDialog : public UnifiedDialog {
     Q_OBJECT
@@ -61,4 +61,4 @@ private:
     QComboBox* recAudioSrc_ = nullptr;
 };
 
-} // namespace pixpinx
+} // namespace fanpin

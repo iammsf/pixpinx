@@ -8,7 +8,7 @@
 #include <QString>
 #include <vector>
 
-namespace pixpinx {
+namespace fanpin {
 
 struct AnnotationItem {
     QString tool; // rect | ellipse | arrow | line | brush | highlighter | mosaic | text | step | spotlight
@@ -44,4 +44,4 @@ void renderAnnotations(QPainter& painter,
                        const QRect* clipRect = nullptr,
                        double baseDpr = 1.0);
 
-} // namespace pixpinx
+} // namespace fanpin

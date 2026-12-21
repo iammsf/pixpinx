@@ -15,6 +15,7 @@
 #include "capture/stitcher.h"
 #include "core/clipboard.h"
 #include "core/config.h"
+#include "core/platform.h"
 #include "core/reliability.h"
 #include <QPainter>
 #include "ocr/ocr_engine.h"
@@ -23,7 +24,7 @@
 #include "ui/theme.h"
 #include "x11/global_hotkeys.h"
 
-using namespace pixpinx;
+using namespace fanpin;
 
 static void testReliability() {
     IdempotentGate gate;
@@ -124,10 +125,10 @@ static void testAnnotationsAndOcrParser() {
     QString tsv =
         "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext\n"
         "5\t1\t1\t1\t1\t1\t10\t20\t40\t18\t95\tHello\n"
-        "5\t1\t1\t1\t1\t2\t55\t20\t45\t18\t92\tPixPinX\n";
+        "5\t1\t1\t1\t1\t2\t55\t20\t45\t18\t92\tFanPin\n";
     auto boxes = parseTesseractTsv(tsv);
     assert(boxes.size() == 1);
-    assert(boxes[0].text == "Hello PixPinX");
+    assert(boxes[0].text == "Hello FanPin");
     assert(boxes[0].rect.contains(QPoint(15, 25)));
     std::cout << "[PASS] testAnnotationsAndOcrParser\n";
 }
@@ -293,11 +294,11 @@ static void testQrDecoder() {
         QString qr2Path = tmp.filePath("qr2.png");
 
         QProcess p1;
-        p1.start("qrencode", {"-s", "6", "-m", "2", "-o", qr1Path, "https://github.com/pixpinx/demo"});
+        p1.start("qrencode", {"-s", "6", "-m", "2", "-o", qr1Path, "https://github.com/fanpin/demo"});
         assert(p1.waitForFinished(5000) && p1.exitCode() == 0);
 
         QProcess p2;
-        p2.start("qrencode", {"-s", "6", "-m", "2", "-o", qr2Path, "PixPinX二维码测试文本"});
+        p2.start("qrencode", {"-s", "6", "-m", "2", "-o", qr2Path, "FanPin二维码测试文本"});
         assert(p2.waitForFinished(5000) && p2.exitCode() == 0);
 
         QImage q1(qr1Path), q2(qr2Path);
@@ -313,11 +314,32 @@ static void testQrDecoder() {
 
         auto results = decodeQrCodes(canvas);
         assert(results.size() == 2);
-        assert(results[0].text == "https://github.com/pixpinx/demo" && results[0].isUrl);
-        assert(results[1].text == "PixPinX二维码测试文本" && !results[1].isUrl);
+        assert(results[0].text == "https://github.com/fanpin/demo" && results[0].isUrl);
+        assert(results[1].text == "FanPin二维码测试文本" && !results[1].isUrl);
         assert(!results[0].rect.intersects(results[1].rect));
     }
     std::cout << "[PASS] testQrDecoder\n";
+}
+
+static void testPlatformDualBackend() {
+    assert(detectSessionBackend("wayland", "", ":0", "") == DisplayBackend::Wayland);
+    assert(detectSessionBackend("", "wayland-0", ":0", "") == DisplayBackend::Wayland);
+    assert(detectSessionBackend("x11", "", ":0", "") == DisplayBackend::X11);
+    assert(detectSessionBackend("", "", ":0", "") == DisplayBackend::X11);
+    assert(detectSessionBackend("x11", "", ":0", "wayland") == DisplayBackend::Wayland);
+    assert(detectSessionBackend("wayland", "wayland-0", ":0", "xcb") == DisplayBackend::X11);
+    assert(detectSessionBackend("wayland", "wayland-0", ":0", "offscreen") == DisplayBackend::Offscreen);
+
+    assert(preferredQtQpaPlatform("wayland", "wayland-0", ":0", "") == "wayland;xcb");
+    assert(preferredQtQpaPlatform("x11", "", ":0", "") == "xcb");
+    assert(preferredQtQpaPlatform("wayland", "wayland-0", ":0", "xcb") == "xcb");
+    assert(preferredQtQpaPlatform("x11", "", ":0", "wayland;xcb") == "wayland;xcb");
+
+    // Verify capability probe runs safely without crashing or opening GUI windows
+    const auto caps = probeWaylandCapabilities();
+    const QString summary = formatWaylandCapabilitiesSummary(caps);
+    assert(summary.contains("portal=") && summary.contains("grim="));
+    std::cout << "[PASS] testPlatformDualBackend (" << summary.toStdString() << ")\n";
 }
 
 int main(int argc, char* argv[]) {
@@ -329,6 +351,7 @@ int main(int argc, char* argv[]) {
     testStitcher();
     testRecorderAndTheme();
     testQrDecoder();
+    testPlatformDualBackend();
     std::cout << "ALL NATIVE C++ TESTS PASSED!\n";
     return 0;
 }

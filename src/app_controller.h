@@ -24,7 +24,7 @@
 #include "ui/theme.h"
 #include "x11/global_hotkeys.h"
 
-namespace pixpinx {
+namespace fanpin {
 
 class AppController : public QObject {
     Q_OBJECT
@@ -73,4 +73,4 @@ private:
     QList<QPointer<PinWindow>> pinWindows_;
 };
 
-} // namespace pixpinx
+} // namespace fanpin

@@ -9,7 +9,7 @@
 #include "ocr/ocr_engine.h"
 #include "ui/components.h"
 
-namespace pixpinx {
+namespace fanpin {
 
 class OcrWorker : public QThread {
     Q_OBJECT
@@ -17,7 +17,7 @@ public:
     OcrWorker(const OfflineOcrEngine& engine, const QImage& image, QObject* parent = nullptr);
 
 signals:
-    void finishedOcr(const pixpinx::OcrResult& result);
+    void finishedOcr(const fanpin::OcrResult& result);
 
 protected:
     void run() override;
@@ -50,6 +50,6 @@ private:
     QPushButton* btnRerun_ = nullptr;
 };
 
-} // namespace pixpinx
+} // namespace fanpin
 
-Q_DECLARE_METATYPE(pixpinx::OcrResult)
+Q_DECLARE_METATYPE(fanpin::OcrResult)

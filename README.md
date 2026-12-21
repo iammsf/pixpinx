@@ -14,23 +14,23 @@
 
 ### 1. 智能截图与标注（`Ctrl+1`）
 
-![智能截图与标注演示](https://boke.masi.fan/uploads/2026/12/pixpinx-demo1-capture-annotate.gif)
+![智能截图与标注演示](https://boke.masi.fan/uploads/2026/12/fanpin-demo1-capture-annotate.gif)
 
 ### 2. 桌面置顶贴图（`Ctrl+2`）
 
-![桌面置顶贴图演示](https://boke.masi.fan/uploads/2026/12/pixpinx-demo2-pin-window.gif)
+![桌面置顶贴图演示](https://boke.masi.fan/uploads/2026/12/fanpin-demo2-pin-window.gif)
 
 ### 3. 离线 PP-OCRv4 文字识别（`Ctrl+Shift+O`）
 
-![离线 PP-OCRv4 识别演示](https://boke.masi.fan/uploads/2026/12/pixpinx-demo3-ocr-ppocrv4.gif)
+![离线 PP-OCRv4 识别演示](https://boke.masi.fan/uploads/2026/12/fanpin-demo3-ocr-ppocrv4.gif)
 
 ### 4. 区域录屏与红框避让（`Ctrl+Shift+R`）
 
-![区域录屏与红框避让演示](https://boke.masi.fan/uploads/2026/12/pixpinx-demo4-screen-recorder.gif)
+![区域录屏与红框避让演示](https://boke.masi.fan/uploads/2026/12/fanpin-demo4-screen-recorder.gif)
 
 ### 深浅色设置界面总览
 
-![深浅色设置界面总览](https://boke.masi.fan/uploads/2026/12/pixpinx-settings-overview.png)
+![深浅色设置界面总览](https://boke.masi.fan/uploads/2026/12/fanpin-settings-overview.png)
 
 ## 致谢
 
@@ -92,19 +92,19 @@ sudo apt-get install -y \
 
 ## ONNX 模型下载与放置（不提交到 Git）
 
-本仓库**不包含**任何 `.onnx` 模型权重或预编译 `libonnxruntime.so`。你可以直接运行 `./build_and_install.sh` 自动下载，或手动下载并放到 `~/.local/share/pixpinx/models/`：
+本仓库**不包含**任何 `.onnx` 模型权重或预编译 `libonnxruntime.so`。你可以直接运行 `./build_and_install.sh` 自动下载，或手动下载并放到 `~/.local/share/fanpin/models/`：
 
 - `ch_PP-OCRv4_det_infer.onnx`：检测模型（如 `https://huggingface.co/SWHL/RapidOCR/resolve/main/PP-OCRv4/ch_PP-OCRv4_det_infer.onnx`）
 - `ch_PP-OCRv4_rec_infer.onnx`：识别模型（如 `https://huggingface.co/SWHL/RapidOCR/resolve/main/PP-OCRv4/ch_PP-OCRv4_rec_infer.onnx`）
 - `ppocr_keys_v1.txt`：字典文件（`https://raw.githubusercontent.com/PaddlePaddle/PaddleOCR/main/ppocr/utils/ppocr_keys_v1.txt`）
 
-ONNX Runtime Linux x64 预编译包（`onnxruntime-linux-x64-1.19.2.tgz`）可从 [Microsoft ONNX Runtime Releases](https://github.com/microsoft/onnxruntime/releases/tag/v1.19.2) 下载并解压到 `~/.local/share/pixpinx/onnxruntime/`。
+ONNX Runtime Linux x64 预编译包（`onnxruntime-linux-x64-1.19.2.tgz`）可从 [Microsoft ONNX Runtime Releases](https://github.com/microsoft/onnxruntime/releases/tag/v1.19.2) 下载并解压到 `~/.local/share/fanpin/onnxruntime/`。
 
 ## 构建与安装
 
 ### 方式一：一键脚本（推荐）
 
-自动检查依赖、下载 ONNX Runtime 与 PP-OCRv4 模型、Release 编译、运行单元测试并安装到 `~/.local/bin/pixpinx`（同时配置桌面入口与 XDG 开机自启）：
+自动检查依赖、下载 ONNX Runtime 与 PP-OCRv4 模型、Release 编译、运行单元测试并安装到 `~/.local/bin/fanpin`（同时配置桌面入口与 XDG 开机自启）：
 
 ```bash
 chmod +x build_and_install.sh
@@ -117,7 +117,7 @@ chmod +x build_and_install.sh
 cmake -S . -B build -G Ninja \
   -DCMAKE_BUILD_TYPE=Release \
   -DCMAKE_INSTALL_PREFIX="${HOME}/.local" \
-  -DONNXRUNTIME_ROOT="${HOME}/.local/share/pixpinx/onnxruntime"
+  -DONNXRUNTIME_ROOT="${HOME}/.local/share/fanpin/onnxruntime"
 cmake --build build --parallel
 ctest --test-dir build --output-on-failure
 cmake --install build
@@ -128,14 +128,14 @@ cmake --install build
 ### 常用命令行参数
 
 ```bash
-pixpinx                 # 启动后台托盘常驻进程
-pixpinx --capture       # 立即触发截图
-pixpinx --pin           # 剪贴板贴图
-pixpinx --record        # 框选区域录屏
-pixpinx --ocr           # 框选区域离线 OCR
-pixpinx --long-capture  # 框选区域滚动长截图
-pixpinx --settings      # 打开设置
-pixpinx --quit          # 优雅退出
+fanpin                 # 启动后台托盘常驻进程
+fanpin --capture       # 立即触发截图
+fanpin --pin           # 剪贴板贴图
+fanpin --record        # 框选区域录屏
+fanpin --ocr           # 框选区域离线 OCR
+fanpin --long-capture  # 框选区域滚动长截图
+fanpin --settings      # 打开设置
+fanpin --quit          # 优雅退出
 ```
 
 ## 开源协议

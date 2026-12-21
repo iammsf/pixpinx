@@ -6,7 +6,7 @@
 #include <optional>
 #include <tuple>
 
-namespace pixpinx {
+namespace fanpin {
 
 struct ClipboardPayload {
     enum class Kind { Empty, Image, Color, Text };
@@ -24,4 +24,4 @@ ClipboardPayload readClipboard();
 bool copyImageToClipboard(const QImage& img);
 bool copyTextToClipboard(const QString& text);
 
-} // namespace pixpinx
+} // namespace fanpin
