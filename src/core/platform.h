@@ -36,6 +36,7 @@ QString preferredQtQpaPlatform(const QString& xdgSessionType = {},
                                const QString& displayEnv = {},
                                const QString& qtPlatform = {});
 
+bool isWaylandSession();
 bool isWaylandRuntime();
 bool isX11Runtime();
 QString sessionBackendName();

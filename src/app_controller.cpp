@@ -176,7 +176,13 @@ void AppController::startCaptureOverlay(const QString& mode) {
     });
 
     activeOverlay_ = overlay;
-    overlay->show();
+    if (isWaylandRuntime()) {
+        // Wayland compositors clamp normal top-level windows to the work area (above panels/taskbars).
+        // showFullScreen() instructs KWin to cover 100% of the output including the taskbar.
+        overlay->showFullScreen();
+    } else {
+        overlay->show();
+    }
     overlay->raise();
     overlay->activateWindow();
 }

@@ -40,6 +40,8 @@ ScreenshotOverlay::ScreenshotOverlay(const QRect& desktopGeom,
       theme_(theme),
       mode_(mode) {
     basePixmap_.setDevicePixelRatio(dpr_);
+    badgeFont_ = QFont("JetBrains Mono", 10, QFont::Medium);
+    magFont_ = QFont("JetBrains Mono", 9);
 
     Qt::WindowFlags flags = Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint;
     if (!isWaylandRuntime()) {
@@ -330,9 +332,46 @@ void ScreenshotOverlay::commitTextInput() {
     }
 }
 
-void ScreenshotOverlay::paintEvent(QPaintEvent*) {
+void ScreenshotOverlay::ensureScaledBackground() {
+    const QSize targetLogical = rect().size();
+    if (targetLogical.isEmpty() || basePixmap_.isNull()) {
+        return;
+    }
+    if (!scaledBg_.isNull() && !dimmedBg_.isNull() && scaledBgSize_ == targetLogical) {
+        return;
+    }
+    scaledBgSize_ = targetLogical;
+    // Keep full native physical resolution (e.g. 2560x1440) with effective DPR for razor-sharp HiDPI rendering.
+    scaledBg_ = basePixmap_;
+    scaledBg_.setDevicePixelRatio(dpr_);
+
+    // Pre-bake the dimmed scrim once at native resolution so paintEvent() never alpha-blends 2M+ pixels per move.
+    dimmedBg_ = scaledBg_.copy();
+    dimmedBg_.setDevicePixelRatio(dpr_);
+    QPainter sp(&dimmedBg_);
+    sp.fillRect(QRectF(0, 0, dimmedBg_.width() / dpr_, dimmedBg_.height() / dpr_), QColor(10, 12, 16, 125));
+    sp.end();
+}
+
+QRect ScreenshotOverlay::magnifierRectForPos(const QPoint& pos) const {
+    constexpr int gridN = 11;
+    constexpr int cell = 11;
+    constexpr int magW = gridN * cell;
+    constexpr int infoH = 46;
+    constexpr int boxW = magW + 2;
+    constexpr int boxH = magW + infoH + 2;
+
+    int mx = pos.x() + 20;
+    int my = pos.y() + 20;
+    if (mx + boxW > width() - 8) mx = pos.x() - boxW - 20;
+    if (my + boxH > height() - 8) my = pos.y() - boxH - 20;
+    return QRect(mx, my, boxW, boxH);
+}
+
+void ScreenshotOverlay::paintEvent(QPaintEvent* event) {
+    ensureScaledBackground();
     QPainter p(this);
-    p.drawPixmap(0, 0, basePixmap_);
+    const QRect dirty = event ? event->rect().intersected(rect()) : rect();
 
     QRect activeRect = selRect_.isEmpty() ? QRect() : selRect_.normalized();
     if (activeRect.isEmpty()) {
@@ -343,15 +382,40 @@ void ScreenshotOverlay::paintEvent(QPaintEvent*) {
         }
     }
 
-    QColor scrim(10, 12, 16, 125);
     if (activeRect.isEmpty()) {
-        p.fillRect(rect(), scrim);
+        if (!dimmedBg_.isNull()) {
+            // Keep source-to-destination mapping locked at (0,0) to prevent fractional-DPR sub-pixel jitter.
+            p.save();
+            if (event) p.setClipRegion(event->region());
+            p.drawPixmap(QRectF(rect()), dimmedBg_, QRectF(dimmedBg_.rect()));
+            p.restore();
+        } else {
+            p.drawPixmap(rect(), basePixmap_);
+            p.fillRect(dirty, QColor(10, 12, 16, 125));
+        }
     } else {
         const QRect& r = activeRect;
-        p.fillRect(QRect(0, 0, width(), r.top()), scrim);
-        p.fillRect(QRect(0, r.bottom() + 1, width(), height() - r.bottom() - 1), scrim);
-        p.fillRect(QRect(0, r.top(), r.left(), r.height()), scrim);
-        p.fillRect(QRect(r.right() + 1, r.top(), width() - r.right() - 1, r.height()), scrim);
+        if (!dimmedBg_.isNull()) {
+            p.save();
+            if (event) p.setClipRegion(event->region());
+            p.drawPixmap(QRectF(rect()), dimmedBg_, QRectF(dimmedBg_.rect()));
+            p.restore();
+
+            const QRect inside = dirty.intersected(r);
+            if (!inside.isEmpty()) {
+                p.save();
+                p.setClipRect(inside);
+                p.drawPixmap(QRectF(rect()), scaledBg_, QRectF(scaledBg_.rect()));
+                p.restore();
+            }
+        } else {
+            p.drawPixmap(rect(), basePixmap_);
+            QColor scrim(10, 12, 16, 125);
+            p.fillRect(QRect(0, 0, width(), r.top()), scrim);
+            p.fillRect(QRect(0, r.bottom() + 1, width(), height() - r.bottom() - 1), scrim);
+            p.fillRect(QRect(0, r.top(), r.left(), r.height()), scrim);
+            p.fillRect(QRect(r.right() + 1, r.top(), width() - r.right() - 1, r.height()), scrim);
+        }
 
         auto allItems = annotations_.items();
         if (currentItem_.has_value()) allItems.push_back(*currentItem_);
@@ -425,7 +489,7 @@ void ScreenshotOverlay::drawDimensionBadge(QPainter& p, const QRect& r) {
         tag += preferUiElement_ ? " · UI元素 (Tab切整窗)" : " · 整窗 (Tab切元素)";
     }
     QString text = QString("%1 × %2%3").arg(phys.width()).arg(phys.height()).arg(tag);
-    p.setFont(QFont("JetBrains Mono", 10, QFont::Medium));
+    p.setFont(badgeFont_);
     int bw = p.fontMetrics().horizontalAdvance(text) + 16;
     int bh = 24;
     int bx = std::clamp(r.left(), 6, std::max(6, width() - bw - 6));
@@ -445,14 +509,13 @@ void ScreenshotOverlay::drawMagnifier(QPainter& p) {
 
     constexpr int gridN = 11;
     constexpr int cell = 11;
-    int magW = gridN * cell;
-    int infoH = 46;
-    int boxW = magW + 2;
-    int boxH = magW + infoH + 2;
-
-    int mx = cursorPos_.x() + 20, my = cursorPos_.y() + 20;
-    if (mx + boxW > width() - 8) mx = cursorPos_.x() - boxW - 20;
-    if (my + boxH > height() - 8) my = cursorPos_.y() - boxH - 20;
+    const int magW = gridN * cell;
+    const QRect box = magnifierRectForPos(cursorPos_);
+    const int mx = box.x();
+    const int my = box.y();
+    const int boxW = box.width();
+    const int boxH = box.height();
+    lastMagRect_ = box.adjusted(-2, -2, 2, 2);
 
     p.setPen(QPen(QColor(theme_.borderStrong), 1));
     p.setBrush(QColor(24, 26, 32, 240));
@@ -469,7 +532,7 @@ void ScreenshotOverlay::drawMagnifier(QPainter& p) {
     QColor qcol = baseImage_.pixelColor(px, py);
     QString colStr = formatColor(qcol, colorModes_[colorModeIdx_]);
 
-    p.setFont(QFont("JetBrains Mono", 9));
+    p.setFont(magFont_);
     p.setPen(QColor("#F1F4F9"));
     p.drawText(QRect(mx + 8, my + magW + 4, boxW - 16, 18), Qt::AlignLeft | Qt::AlignVCenter, colStr + " (C复制)");
     p.setPen(QColor("#9CA3AF"));
@@ -606,15 +669,39 @@ void ScreenshotOverlay::mouseMoveEvent(QMouseEvent* event) {
     }
 
     if (!hasSelection_ && config_.capture.autoDetectWindows) {
+        const auto prevWinRect = hoverWin_.has_value() ? hoverWin_->rect : QRect();
+        const auto prevUiRect = hoverUiElem_.has_value() ? *hoverUiElem_ : QRect();
+
         if (const auto* w = detector_.windowAt(pos + desktopGeom_.topLeft())) {
             hoverWin_ = *w;
-            QRect localWin = w->rect.translated(-desktopGeom_.x(), -desktopGeom_.y()).intersected(rect());
-            hoverUiElem_ = uiDetector_.detectElementAt(pos, localWin);
+            if (preferUiElement_) {
+                QRect localWin = w->rect.translated(-desktopGeom_.x(), -desktopGeom_.y()).intersected(rect());
+                hoverUiElem_ = uiDetector_.detectElementAt(pos, localWin);
+            } else {
+                hoverUiElem_.reset();
+            }
         } else {
             hoverWin_.reset();
-            hoverUiElem_ = uiDetector_.detectElementAt(pos, rect());
+            if (preferUiElement_) {
+                hoverUiElem_ = uiDetector_.detectElementAt(pos, rect());
+            } else {
+                hoverUiElem_.reset();
+            }
         }
-        update();
+
+        const auto newWinRect = hoverWin_.has_value() ? hoverWin_->rect : QRect();
+        const auto newUiRect = hoverUiElem_.has_value() ? *hoverUiElem_ : QRect();
+        if (newWinRect != prevWinRect || newUiRect != prevUiRect) {
+            update();
+        } else if (config_.capture.showMagnifier) {
+            const QRect newMag = magnifierRectForPos(pos).adjusted(-2, -2, 2, 2);
+            const QRect dirty = lastMagRect_.isEmpty() ? newMag : lastMagRect_.united(newMag);
+            update(dirty);
+        }
+    } else if (!hasSelection_ && config_.capture.showMagnifier) {
+        const QRect newMag = magnifierRectForPos(pos).adjusted(-2, -2, 2, 2);
+        const QRect dirty = lastMagRect_.isEmpty() ? newMag : lastMagRect_.united(newMag);
+        update(dirty);
     } else if (hasSelection_ && activeTool_ == "none") {
         QString h = hitResizeHandle(pos);
         if (h == "tl" || h == "br") setCursor(Qt::SizeFDiagCursor);

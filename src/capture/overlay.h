@@ -57,6 +57,8 @@ private:
     QRect globalPhysicalSelectionRect() const;
     void spawnTextInput(const QPoint& pos);
     void commitTextInput();
+    void ensureScaledBackground();
+    QRect magnifierRectForPos(const QPoint& pos) const;
     void drawDimensionBadge(QPainter& p, const QRect& r);
     void drawMagnifier(QPainter& p);
 
@@ -72,6 +74,12 @@ private:
     QRect desktopGeom_;
     QImage baseImage_;
     QPixmap basePixmap_;
+    QPixmap scaledBg_;
+    QPixmap dimmedBg_;
+    QSize scaledBgSize_;
+    QRect lastMagRect_;
+    QFont badgeFont_;
+    QFont magFont_;
     double dpr_ = 1.0;
     AppConfig config_;
     ThemeTokens theme_;

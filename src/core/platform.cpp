@@ -6,6 +6,7 @@
 #include <QDBusMessage>
 #include <QDBusObjectPath>
 #include <QDBusReply>
+#include <QDebug>
 #include <QDir>
 #include <QEventLoop>
 #include <QFile>
@@ -19,6 +20,7 @@
 #include <QUuid>
 #include <QVariantMap>
 #include <algorithm>
+#include <cmath>
 #include <cstdlib>
 
 namespace fanpin {
@@ -66,6 +68,21 @@ QImage loadAndRemoveTempFile(const QString& filePath, double dpr) {
     return img;
 }
 
+double reconcileCapturedDpr(QImage& img, const QRect& logicalGeom, double fallbackDpr) {
+    double effectiveDpr = fallbackDpr > 0.1 ? fallbackDpr : 1.0;
+    if (!img.isNull() && logicalGeom.width() > 0 && logicalGeom.height() > 0) {
+        const double rx = static_cast<double>(img.width()) / static_cast<double>(logicalGeom.width());
+        const double ry = static_cast<double>(img.height()) / static_cast<double>(logicalGeom.height());
+        if (rx > 0.2 && ry > 0.2 && std::abs(rx - ry) < 0.08) {
+            effectiveDpr = rx;
+        }
+    }
+    if (!img.isNull()) {
+        img.setDevicePixelRatio(effectiveDpr);
+    }
+    return effectiveDpr;
+}
+
 class PortalResponseWatcher : public QObject {
     Q_OBJECT
 public:
@@ -108,20 +125,53 @@ QImage captureViaPortal(double dpr, QString* errOut, int timeoutMs) {
     options["handle_token"] = token;
     options["interactive"] = false;
 
+    // Subscribe BEFORE calling Screenshot() to avoid missing a fast portal Response signal.
+    QString sender = bus.baseService();
+    if (sender.startsWith(':')) {
+        sender.remove(0, 1);
+    }
+    sender.replace('.', '_');
+    const QString expectedReqPath = QString("/org/freedesktop/portal/desktop/request/%1/%2").arg(sender, token);
+
+    PortalResponseWatcher watcher;
+    bool connected = bus.connect("org.freedesktop.portal.Desktop",
+                                 expectedReqPath,
+                                 "org.freedesktop.portal.Request",
+                                 "Response",
+                                 &watcher,
+                                 SLOT(onResponse(uint, QVariantMap)));
+
     QDBusReply<QDBusObjectPath> reply = portal.call("Screenshot", QString(), options);
     if (!reply.isValid()) {
+        if (connected) {
+            bus.disconnect("org.freedesktop.portal.Desktop",
+                           expectedReqPath,
+                           "org.freedesktop.portal.Request",
+                           "Response",
+                           &watcher,
+                           SLOT(onResponse(uint, QVariantMap)));
+        }
         if (errOut) *errOut = QString("Portal Screenshot call failed: %1").arg(reply.error().message());
         return {};
     }
 
     const QString reqPath = reply.value().path();
-    PortalResponseWatcher watcher;
-    const bool connected = bus.connect("org.freedesktop.portal.Desktop",
-                                       reqPath,
-                                       "org.freedesktop.portal.Request",
-                                       "Response",
-                                       &watcher,
-                                       SLOT(onResponse(uint, QVariantMap)));
+    if (reqPath != expectedReqPath) {
+        if (connected) {
+            bus.disconnect("org.freedesktop.portal.Desktop",
+                           expectedReqPath,
+                           "org.freedesktop.portal.Request",
+                           "Response",
+                           &watcher,
+                           SLOT(onResponse(uint, QVariantMap)));
+        }
+        connected = bus.connect("org.freedesktop.portal.Desktop",
+                                reqPath,
+                                "org.freedesktop.portal.Request",
+                                "Response",
+                                &watcher,
+                                SLOT(onResponse(uint, QVariantMap)));
+    }
     if (!connected) {
         if (errOut) *errOut = "Failed to subscribe to portal Response signal";
         return {};
@@ -236,6 +286,13 @@ QString preferredQtQpaPlatform(const QString& xdgSessionType,
     }
 }
 
+bool isWaylandSession() {
+    const QString sess = envOrFallback({}, "XDG_SESSION_TYPE").toLower();
+    if (sess == "wayland") return true;
+    if (sess == "x11") return false;
+    return !envOrFallback({}, "WAYLAND_DISPLAY").isEmpty();
+}
+
 bool isWaylandRuntime() {
     if (qApp) {
         const QString p = QGuiApplication::platformName().toLower();
@@ -306,17 +363,55 @@ QImage captureWaylandDesktop(QRect* outLogicalGeom,
 
     QString lastErr;
     QImage img = captureViaPortal(dpr, &lastErr, portalTimeoutMs);
-    if (!img.isNull()) return img;
+    if (!img.isNull()) {
+        const double effDpr = reconcileCapturedDpr(img, geom, dpr);
+        if (outDpr) *outDpr = effDpr;
+        qInfo().noquote() << QString("[capture] Wayland backend=portal size=%1x%2 geom=%3x%4 qtDpr=%5 effectiveDpr=%6")
+                                 .arg(img.width()).arg(img.height())
+                                 .arg(geom.width()).arg(geom.height())
+                                 .arg(dpr, 0, 'f', 3).arg(effDpr, 0, 'f', 4);
+        return img;
+    }
+    if (!lastErr.isEmpty()) {
+        qWarning().noquote() << "[capture] Portal failed:" << lastErr;
+    }
 
-    img = captureViaGrim(dpr, &lastErr);
-    if (!img.isNull()) return img;
+    QString grimErr;
+    img = captureViaGrim(dpr, &grimErr);
+    if (!img.isNull()) {
+        const double effDpr = reconcileCapturedDpr(img, geom, dpr);
+        if (outDpr) *outDpr = effDpr;
+        qInfo().noquote() << QString("[capture] Wayland backend=grim size=%1x%2 geom=%3x%4 effectiveDpr=%5")
+                                 .arg(img.width()).arg(img.height())
+                                 .arg(geom.width()).arg(geom.height())
+                                 .arg(effDpr, 0, 'f', 4);
+        return img;
+    }
+    if (!grimErr.isEmpty()) {
+        lastErr = grimErr;
+        qWarning().noquote() << "[capture] grim failed:" << grimErr;
+    }
 
-    img = captureViaSpectacle(dpr, &lastErr);
-    if (!img.isNull()) return img;
+    QString specErr;
+    img = captureViaSpectacle(dpr, &specErr);
+    if (!img.isNull()) {
+        const double effDpr = reconcileCapturedDpr(img, geom, dpr);
+        if (outDpr) *outDpr = effDpr;
+        qInfo().noquote() << QString("[capture] Wayland backend=spectacle size=%1x%2 geom=%3x%4 effectiveDpr=%5")
+                                 .arg(img.width()).arg(img.height())
+                                 .arg(geom.width()).arg(geom.height())
+                                 .arg(effDpr, 0, 'f', 4);
+        return img;
+    }
+    if (!specErr.isEmpty()) {
+        lastErr = specErr;
+        qWarning().noquote() << "[capture] spectacle failed:" << specErr;
+    }
 
     if (auto* screen = QGuiApplication::primaryScreen()) {
         QPixmap pm = screen->grabWindow(0, geom.x(), geom.y(), geom.width(), geom.height());
         if (!pm.isNull()) {
+            qWarning().noquote() << "[capture] Falling back to QScreen::grabWindow(0) on Wayland session (may be black under XWayland/Wayland)";
             img = pm.toImage().convertToFormat(QImage::Format_RGBA8888);
             img.setDevicePixelRatio(pm.devicePixelRatio());
             return img;

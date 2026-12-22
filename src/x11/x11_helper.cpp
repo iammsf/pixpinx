@@ -1,6 +1,7 @@
 #include "x11/x11_helper.h"
 #include "core/platform.h"
 
+#include <QDebug>
 #include <QGuiApplication>
 #include <QPainter>
 #include <QPixmap>
@@ -240,12 +241,13 @@ QRect getVirtualDesktopGeometry() {
 }
 
 QImage captureVirtualDesktop(QRect* outLogicalGeom, double* outDpr) {
-    if (isWaylandRuntime()) {
+    if (isWaylandRuntime() || isWaylandSession()) {
         QString err;
         QImage img = captureWaylandDesktop(outLogicalGeom, outDpr, &err);
         if (!img.isNull()) {
             return img;
         }
+        qWarning().noquote() << "[capture] captureWaylandDesktop failed:" << err;
         QRect geom = getVirtualDesktopGeometry();
         if (outLogicalGeom) *outLogicalGeom = geom;
         if (outDpr) *outDpr = getPrimaryDevicePixelRatio();
@@ -259,7 +261,7 @@ QImage captureVirtualDesktop(QRect* outLogicalGeom, double* outDpr) {
 }
 
 QImage captureScreenRegion(const QRect& globalLogicalRect) {
-    if (isWaylandRuntime()) {
+    if (isWaylandRuntime() || isWaylandSession()) {
         QRect deskGeom;
         double dpr = 1.0;
         QImage full = captureWaylandDesktop(&deskGeom, &dpr);
@@ -291,7 +293,7 @@ QImage captureScreenRegion(const QRect& globalLogicalRect) {
 }
 
 QImage captureScreenRegionExcludingSelf(const QRect& globalLogicalRect) {
-    if (isWaylandRuntime()) {
+    if (isWaylandRuntime() || isWaylandSession()) {
         return captureScreenRegion(globalLogicalRect);
     }
 #ifdef FANPIN_USE_XCOMPOSITE
