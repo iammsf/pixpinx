@@ -1,4 +1,5 @@
 #include "capture/long_capture.h"
+#include <QDebug>
 
 #include <QCursor>
 #include <QDateTime>
@@ -12,33 +13,129 @@
 #include <QPainter>
 #include <QPen>
 #include <QPixmap>
+#include <QRegion>
 #include <QScreen>
 #include <QScrollBar>
 #include <QVBoxLayout>
 #include <algorithm>
+#include <cmath>
 
 #include "core/clipboard.h"
 #include "x11/x11_helper.h"
 #include "core/platform.h"
 
+#ifdef FANPIN_USE_LAYERSHELLQT
+#include <LayerShellQt/Window>
+#endif
+
 namespace fanpin {
 
-LongCaptureBorderFrame::LongCaptureBorderFrame(const QRect& region, const ThemeTokens& theme)
-    : QWidget(nullptr), theme_(theme) {
-    Qt::WindowFlags flags = Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint | Qt::Tool | Qt::WindowTransparentForInput;
-    if (!isWaylandRuntime()) {
-        flags |= Qt::BypassWindowManagerHint;
+namespace {
+constexpr double kAutoScrollCursorDeadzonePx = 12.0;
+
+QScreen* targetScreenForRegion(const QRect& region) {
+    QScreen* scr = QGuiApplication::screenAt(region.center());
+    if (!scr) scr = QGuiApplication::primaryScreen();
+    return scr;
+}
+
+QRect targetScreenGeometry(const QRect& region) {
+    if (QScreen* scr = targetScreenForRegion(region)) {
+        return scr->geometry();
     }
+    return getVirtualDesktopGeometry();
+}
+
+void applyWaylandOverlayLayer(QWidget* w, QScreen* scr, bool acceptKeyboard, const QString& scope) {
+#ifdef FANPIN_USE_LAYERSHELLQT
+    if (!w || !isWaylandRuntime()) return;
+    w->winId();
+    if (QWindow* win = w->windowHandle()) {
+        if (scr) win->setScreen(scr);
+        if (auto* lsw = LayerShellQt::Window::get(win)) {
+            lsw->setLayer(LayerShellQt::Window::LayerOverlay);
+            lsw->setAnchors(LayerShellQt::Window::Anchors(LayerShellQt::Window::AnchorTop) |
+                            LayerShellQt::Window::AnchorBottom |
+                            LayerShellQt::Window::AnchorLeft |
+                            LayerShellQt::Window::AnchorRight);
+            lsw->setExclusiveZone(-1);
+            lsw->setKeyboardInteractivity(acceptKeyboard
+                ? LayerShellQt::Window::KeyboardInteractivityOnDemand
+                : LayerShellQt::Window::KeyboardInteractivityNone);
+            lsw->setScope(scope);
+            lsw->setScreenConfiguration(LayerShellQt::Window::ScreenFromQWindow);
+        }
+    }
+#else
+    Q_UNUSED(w);
+    Q_UNUSED(scr);
+    Q_UNUSED(acceptKeyboard);
+    Q_UNUSED(scope);
+#endif
+}
+} // namespace
+
+LongCaptureBorderFrame::LongCaptureBorderFrame(const QRect& region, const ThemeTokens& theme)
+    : QWidget(nullptr), region_(region), theme_(theme) {
+    // On Wayland, drop Qt::Tool so KWin doesn't hide/lower the dashed border when the user
+    // clicks inside region_ to focus the underlying scrollable app (e.g. Chrome).
+    Qt::WindowFlags flags = isWaylandRuntime()
+        ? (Qt::Window | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint |
+           Qt::WindowTransparentForInput | Qt::WindowDoesNotAcceptFocus)
+        : (Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint | Qt::Tool |
+           Qt::WindowTransparentForInput | Qt::WindowDoesNotAcceptFocus |
+           Qt::BypassWindowManagerHint);
     setWindowFlags(flags);
     setAttribute(Qt::WA_TranslucentBackground, true);
-    setGeometry(region.adjusted(-5, -5, 5, 5));
+    setAttribute(Qt::WA_ShowWithoutActivating, true);
+    setAttribute(Qt::WA_TransparentForMouseEvents, true);
+    if (isWaylandRuntime()) {
+        // Anchor to the single screen containing region_.center() (not virtual desktop spanning)
+        // because KWin Wayland binds showFullScreen() to one output on multi-monitor setups.
+        // Mask is applied after show()/resizeEvent() so KWin receives the input region on a realized surface.
+        if (QScreen* scr = targetScreenForRegion(region_)) {
+            setScreen(scr);
+        }
+        setGeometry(targetScreenGeometry(region_));
+        applyWaylandOverlayLayer(this, targetScreenForRegion(region_), false, QStringLiteral("fanpin-long-border"));
+    } else {
+        setGeometry(region_.adjusted(-5, -5, 5, 5));
+    }
+}
+
+void LongCaptureBorderFrame::updateBorderMask() {
+    if (!isWaylandRuntime()) return;
+    const QRect local = region_.translated(-geometry().topLeft()).adjusted(-5, -5, 5, 5);
+    constexpr int kStrip = 3;
+    QRegion r;
+    r += QRect(local.left(), local.top(), local.width(), kStrip);
+    r += QRect(local.left(), local.bottom() - kStrip + 1, local.width(), kStrip);
+    r += QRect(local.left(), local.top(), kStrip, local.height());
+    r += QRect(local.right() - kStrip + 1, local.top(), kStrip, local.height());
+    setMask(r.intersected(rect()));
+}
+
+void LongCaptureBorderFrame::resizeEvent(QResizeEvent* event) {
+    QWidget::resizeEvent(event);
+    updateBorderMask();
+}
+
+void LongCaptureBorderFrame::showEvent(QShowEvent* event) {
+    QWidget::showEvent(event);
+    updateBorderMask();
 }
 
 void LongCaptureBorderFrame::paintEvent(QPaintEvent*) {
     QPainter p(this);
     p.setPen(QPen(QColor(theme_.accent), 2, Qt::DashLine));
     p.setBrush(Qt::NoBrush);
-    p.drawRect(1, 1, width() - 3, height() - 3);
+    if (isWaylandRuntime()) {
+        // Draw strictly >= 3px outside region_ so dashed strokes never bleed into KWin ScreenShot2 pixels at 1.3x scale
+        const QRect local = region_.translated(-geometry().topLeft()).adjusted(-4, -4, 4, 4);
+        p.drawRect(local);
+    } else {
+        p.drawRect(1, 1, width() - 3, height() - 3);
+    }
     p.end();
 }
 
@@ -128,8 +225,28 @@ LongCaptureSession::LongCaptureSession(const QRect& region,
       config_(config),
       theme_(theme),
       stitcher_(vertical) {
-    setWindowFlags(Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint | Qt::Tool);
-    setAttribute(Qt::WA_DeleteOnClose, true);
+    if (isWaylandRuntime() && !parent) {
+        // KWin Wayland ignores move() on top-level QWidgets and drops them inside region_,
+        // causing recursive hall-of-mirrors self-capture. Host the panel inside a transparent
+        // showFullScreen() container anchored to the single screen containing region_.center()
+        // and masked strictly to the panel's own geometry after show()/resizeEvent().
+        // On Wayland, drop Qt::Tool so KWin doesn't hide/lower the control panel when the user
+        // clicks inside region_ to focus the underlying scrollable app (e.g. Chrome).
+        waylandHost_ = new QWidget(nullptr);
+        waylandHost_->setWindowFlags(Qt::Window | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint);
+        waylandHost_->setAttribute(Qt::WA_TranslucentBackground, true);
+        waylandHost_->setAttribute(Qt::WA_ShowWithoutActivating, true);
+        waylandHost_->setAttribute(Qt::WA_DeleteOnClose, true);
+        if (QScreen* scr = targetScreenForRegion(region)) {
+            waylandHost_->setScreen(scr);
+        }
+        waylandHost_->setGeometry(targetScreenGeometry(region));
+        applyWaylandOverlayLayer(waylandHost_, targetScreenForRegion(region), true, QStringLiteral("fanpin-long-panel"));
+        setParent(waylandHost_);
+    } else {
+        setWindowFlags(Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint | Qt::Tool);
+        setAttribute(Qt::WA_DeleteOnClose, true);
+    }
     setObjectName("LongCapturePanel");
     setStyleSheet(QString(R"(
         QFrame#LongCapturePanel {
@@ -141,16 +258,37 @@ LongCaptureSession::LongCaptureSession(const QRect& region,
                       .arg(theme.bgSurface, theme.borderStrong));
 
     border_ = new LongCaptureBorderFrame(region, theme);
-    border_->show();
+    if (isWaylandRuntime()) {
+#ifdef FANPIN_USE_LAYERSHELLQT
+        border_->show();
+#else
+        border_->showFullScreen();
+#endif
+    } else {
+        border_->show();
+    }
 
+    // On X11, XComposite excludes FanPin windows natively so ScrollFocusTarget never leaks into frames.
+    // On Wayland, QCursor::setPos is forbidden and silent captures include overlapping FanPin widgets,
+    // so keep ScrollFocusTarget hidden on Wayland to avoid polluting stitches with a center reticle.
     focusTarget_ = new ScrollFocusTarget(region, theme);
-    focusTarget_->show();
+    if (!isWaylandRuntime()) {
+        focusTarget_->show();
+    }
 
     auto* root = new QVBoxLayout(this);
     root->setContentsMargins(10, 10, 10, 10);
     root->setSpacing(8);
 
-    statusLbl_ = new QLabel("拖动靶心对准滚动区，手动慢滚或按 A 自动滚动", this);
+    setFixedWidth(284);
+    statusLbl_ = new QLabel(
+        isWaylandRuntime()
+            ? (isWaylandScrollAvailable()
+                   ? "鼠标停留在蓝框内，手动慢滚或按 A 自动滚动"
+                   : "鼠标停留在蓝框内手动慢滚 (未检测到 ydotoold)")
+            : "拖动靶心对准滚动区，手动慢滚或按 A 自动滚动",
+        this);
+    statusLbl_->setWordWrap(true);
     statusLbl_->setStyleSheet(QString("color: %1; font-size: 12px;").arg(theme.textSecondary));
     root->addWidget(statusLbl_);
 
@@ -170,21 +308,90 @@ LongCaptureSession::LongCaptureSession(const QRect& region,
     btnAuto_ = new IconToolButton("auto_scroll", "自动滚动 (A，按靶心位置滚动；挪动鼠标或按 Esc 立即停止)", theme, true, {}, 30, 16, this);
     connect(btnAuto_, &QToolButton::clicked, this, [this](bool on) {
         if (on) {
+            if (isWaylandRuntime() && !isWaylandScrollAvailable()) {
+                btnAuto_->blockSignals(true);
+                btnAuto_->setChecked(false);
+                btnAuto_->blockSignals(false);
+                const QString msg = "Wayland 自动滚动需要运行中的 ydotoold 服务，请手动慢滚";
+                statusLbl_->setText(msg);
+                UnifiedToast::showMessage(msg, theme_, "warning", 3000);
+                return;
+            }
             consecutiveFailures_ = 0;
             consecutiveStatic_ = 0;
+            autoStepCount_ = 0;
+            lastAutoScrollOk_ = false;
+            lastAutoScrollDelta_ = 0;
+            const bool immediate = autoStartImmediate_;
+            autoStartImmediate_ = false;
+            autoCursorBaselineReady_ = false;
+            autoButtonsReleased_ = false;
             pollTimer_->stop();
             // Hide focus target only while auto-scrolling so wheel events hit the underlying pane directly
             if (focusTarget_) focusTarget_->hide();
 
-            // Place cursor ONCE at the user-positioned focus target (never re-warp on subsequent ticks!)
+            // Place cursor ONCE at the user-positioned focus target on X11.
+            // On Wayland, QCursor::setPos() is forbidden and QCursor::pos() freezes over other apps,
+            // so NEVER poll QCursor::pos() to wait for entry into region_ or abort auto-scroll.
+            // Clicking the Auto button gives a 1.5s countdown to move the pointer into region_;
+            // pressing keyboard A starts immediately (0s wait).
+            autoScrolling_ = true;
+            if (isWaylandRuntime()) {
+                const int delayMs = immediate ? 0 : 1500;
+                statusLbl_->setText(
+                    immediate
+                        ? "自动滚动中… (Esc 停止)"
+                        : "1.5s 后开始滚动，移入蓝框");
+                qInfo().noquote() << QString("[scroll] auto-scroll started wayland=yes immediate=%1 delay_ms=%2 vertical=%3 region=%4x%5+%6+%7 placed_outside=%8 panel_hidden=%9")
+                                         .arg(immediate ? "yes" : "no")
+                                         .arg(delayMs)
+                                         .arg(stitcher_.isVertical() ? "yes" : "no")
+                                         .arg(region_.width()).arg(region_.height())
+                                         .arg(region_.x()).arg(region_.y())
+                                         .arg(placedOutside_ ? "yes" : "no")
+                                         .arg(!placedOutside_ ? "yes" : "no");
+                QTimer::singleShot(delayMs, this, [this]() {
+                    if (!capturing_ || !autoScrolling_) return;
+                    if (!placedOutside_) {
+                        hidePanel();
+                    }
+                    if (stitcher_.frameCount() <= 1) {
+                        QImage cleanFrame = captureSettledWaylandFrame(4, 80);
+                        if (!cleanFrame.isNull()) {
+                            const uint64_t newHash = LongScreenshotStitcher::frameHash(cleanFrame);
+                            stitcher_.reset();
+                            auto [ok, msg] = stitcher_.appendFrame(cleanFrame);
+                            seedFrameHash_ = newHash;
+                            lastIdleHash_ = newHash;
+                            idleHashStableCount_ = 0;
+                            if (ok) refreshPreview();
+                            qInfo().noquote() << QString("[scroll] re-seeded frame=1 before step 1 hash=%1 ok=%2 msg='%3' frame_count=%4")
+                                                     .arg(QString::number(newHash, 16))
+                                                     .arg(ok ? "yes" : "no").arg(msg).arg(stitcher_.frameCount());
+                        }
+                    }
+                    statusLbl_->setText("自动滚动中… (Esc 停止)");
+                    autoWatchTimer_->start();
+                    scheduleNextAutoStep();
+                });
+                return;
+            }
+
             QPoint target = focusTarget_ ? focusTarget_->targetGlobalPos() : region_.center();
             QCursor::setPos(target);
-            autoScrolling_ = true;
             statusLbl_->setText("自动滚动中...（挪动鼠标或按 Esc 立即停止）");
+            qInfo().noquote() << QString("[scroll] auto-scroll started wayland=no vertical=%1 region=%2x%3+%4+%5")
+                                     .arg(stitcher_.isVertical() ? "yes" : "no")
+                                     .arg(region_.width()).arg(region_.height())
+                                     .arg(region_.x()).arg(region_.y());
 
-            QTimer::singleShot(90, this, [this]() {
+            QTimer::singleShot(120, this, [this]() {
                 if (!capturing_ || !autoScrolling_) return;
+                if (QGuiApplication::mouseButtons() == Qt::NoButton) {
+                    autoButtonsReleased_ = true;
+                }
                 lastAutoCursorPos_ = QCursor::pos();
+                autoCursorBaselineReady_ = true;
                 autoWatchTimer_->start();
                 scheduleNextAutoStep();
             });
@@ -238,31 +445,83 @@ LongCaptureSession::LongCaptureSession(const QRect& region,
 
     root->addLayout(bar);
     adjustSize();
-    if (!placeStrictlyOutside(region)) {
+    placedOutside_ = placeStrictlyOutside(region);
+    if (!placedOutside_) {
         scrollArea_->hide();
         adjustSize();
-        if (!placeStrictlyOutside(region)) {
+        placedOutside_ = placeStrictlyOutside(region);
+        if (!placedOutside_) {
+            // Near-fullscreen region: no margin outside — dock to top-right visually only when idle,
+            // and never bake it into ScreenShot2 frames while auto-scrolling.
             QScreen* scr = QGuiApplication::screenAt(region.center());
             if (!scr) scr = QGuiApplication::primaryScreen();
             QRect avail = scr ? scr->availableGeometry() : getVirtualDesktopGeometry();
-            move(std::max(avail.left() + 12, avail.right() - width() - 12), avail.top() + 12);
+            const QPoint hostOrigin = waylandHost_ ? waylandHost_->geometry().topLeft() : QPoint(0, 0);
+            move(std::max(avail.left() + 14, avail.right() - width() - 14) - hostOrigin.x(),
+                 avail.top() + 14 - hostOrigin.y());
         }
     }
+    // Defer setMask() until showEvent()/resizeEvent() once the surface is realized.
 
     pollTimer_ = new QTimer(this);
-    pollTimer_->setInterval(180);
+    // On Wayland, keep manual poll cadence responsive (250ms) so fast wheel bursts
+    // retain plenty of overlap; idle backoff stretches to 750ms/1500ms when stationary.
+    pollTimer_->setInterval((isWaylandRuntime() || isWaylandSession()) ? 250 : 180);
     connect(pollTimer_, &QTimer::timeout, this, &LongCaptureSession::onTick);
 
     autoWatchTimer_ = new QTimer(this);
     autoWatchTimer_->setInterval(30);
     connect(autoWatchTimer_, &QTimer::timeout, this, &LongCaptureSession::onAutoWatchTick);
 
-    // Zero-flicker XComposite layered capture skips our own windows directly — ready immediately!
-    QTimer::singleShot(120, this, [this]() {
+    // On Wayland, wait 350ms after ScreenshotOverlay closes and settle-poll for two matching
+    // frame hashes so we never lock a mid-transition frame as frame=1.
+    const int initialCaptureDelayMs = isWaylandRuntime() ? 350 : 120;
+    QTimer::singleShot(initialCaptureDelayMs, this, [this]() {
         if (!capturing_) return;
         grabAndStitch();
         if (!autoScrolling_) pollTimer_->start();
     });
+}
+
+void LongCaptureSession::syncHostMask() {
+    if (!waylandHost_) return;
+    if (isVisible() && waylandHost_->isVisible()) {
+        waylandHost_->setMask(QRegion(geometry()));
+    }
+}
+
+void LongCaptureSession::resizeEvent(QResizeEvent* event) {
+    QFrame::resizeEvent(event);
+    syncHostMask();
+}
+
+void LongCaptureSession::showEvent(QShowEvent* event) {
+    QFrame::showEvent(event);
+    syncHostMask();
+}
+
+void LongCaptureSession::showPanel() {
+    if (waylandHost_) {
+        show();
+#ifdef FANPIN_USE_LAYERSHELLQT
+        waylandHost_->show();
+#else
+        waylandHost_->showFullScreen();
+#endif
+        waylandHost_->raise();
+        syncHostMask();
+    } else {
+        show();
+        raise();
+    }
+}
+
+void LongCaptureSession::hidePanel() {
+    if (waylandHost_) {
+        waylandHost_->hide();
+    } else {
+        hide();
+    }
 }
 
 LongCaptureSession::~LongCaptureSession() {
@@ -276,10 +535,20 @@ LongCaptureSession::~LongCaptureSession() {
         delete border_;
         border_ = nullptr;
     }
+    if (waylandHost_) {
+        QWidget* h = waylandHost_;
+        waylandHost_ = nullptr;
+        h->hide();
+        h->deleteLater();
+    }
 }
 
 void LongCaptureSession::stopAutoScroll(const QString& reason) {
+    const bool wasAuto = autoScrolling_;
     autoScrolling_ = false;
+    autoStartImmediate_ = false;
+    autoCursorBaselineReady_ = false;
+    autoButtonsReleased_ = false;
     consecutiveFailures_ = 0;
     consecutiveStatic_ = 0;
     if (autoWatchTimer_) autoWatchTimer_->stop();
@@ -288,15 +557,47 @@ void LongCaptureSession::stopAutoScroll(const QString& reason) {
         btnAuto_->setChecked(false);
         btnAuto_->blockSignals(false);
     }
-    if (capturing_ && focusTarget_) {
+    if (capturing_ && isWaylandRuntime() && (waylandHost_ ? !waylandHost_->isVisible() : !isVisible())) {
+        showPanel();
+        refreshPreview();
+    }
+    if (capturing_ && focusTarget_ && !isWaylandRuntime()) {
         focusTarget_->show();
     }
     if (!reason.isEmpty() && statusLbl_) {
         statusLbl_->setText(reason);
     }
+    if (wasAuto && !reason.isEmpty()) {
+        qInfo().noquote() << QString("[scroll] auto-scroll stopped steps=%1 frames=%2 reason='%3'")
+                                 .arg(autoStepCount_)
+                                 .arg(stitcher_.frameCount())
+                                 .arg(reason);
+    }
     if (capturing_ && pollTimer_ && !pollTimer_->isActive()) {
         pollTimer_->start();
     }
+}
+
+bool LongCaptureSession::hasAutoScrollCursorMoved(const QPoint& cur) {
+    // On Wayland, QCursor::pos() freezes once the pointer leaves FanPin surfaces, so
+    // pointer-based auto-stop is disabled (use Esc, Auto button toggle, static frames, or max steps).
+    if (isWaylandRuntime()) {
+        return false;
+    }
+    if (!autoCursorBaselineReady_) {
+        lastAutoCursorPos_ = cur;
+        autoCursorBaselineReady_ = true;
+        return false;
+    }
+    const double dx = static_cast<double>(cur.x() - lastAutoCursorPos_.x());
+    const double dy = static_cast<double>(cur.y() - lastAutoCursorPos_.y());
+    if (std::hypot(dx, dy) > kAutoScrollCursorDeadzonePx) {
+        return true;
+    }
+    if (!region_.contains(cur)) {
+        return true;
+    }
+    return false;
 }
 
 void LongCaptureSession::onAutoWatchTick() {
@@ -308,63 +609,97 @@ void LongCaptureSession::onAutoWatchTick() {
         stopAutoScroll("已按 Esc 停止自动滚动");
         return;
     }
-    QPoint cur = QCursor::pos();
-    if (!region_.contains(cur) ||
-        (cur - lastAutoCursorPos_).manhattanLength() > 14 ||
-        QGuiApplication::mouseButtons() != Qt::NoButton) {
+    if (isWaylandRuntime()) {
+        return;
+    }
+    if (!autoButtonsReleased_) {
+        if (QGuiApplication::mouseButtons() == Qt::NoButton) {
+            autoButtonsReleased_ = true;
+        }
+    } else if (QGuiApplication::mouseButtons() != Qt::NoButton) {
         stopAutoScroll("检测到鼠标操作，已立即停止自动滚动");
+        return;
+    }
+    if (hasAutoScrollCursorMoved(QCursor::pos())) {
+        stopAutoScroll("检测到鼠标移动，已立即停止自动滚动");
     }
 }
 
 void LongCaptureSession::scheduleNextAutoStep() {
     if (!capturing_ || !autoScrolling_) return;
 
-    QPoint cur = QCursor::pos();
-    if (!region_.contains(cur) || (cur - lastAutoCursorPos_).manhattanLength() > 14) {
-        stopAutoScroll("检测到鼠标移动，已立即停止自动滚动");
-        return;
+    if (!isWaylandRuntime()) {
+        const QPoint cur = QCursor::pos();
+        if (autoStepCount_ == 0) {
+            lastAutoCursorPos_ = cur;
+            autoCursorBaselineReady_ = true;
+        } else if (hasAutoScrollCursorMoved(cur)) {
+            stopAutoScroll("检测到鼠标移动，已立即停止自动滚动");
+            return;
+        }
     }
 
-    int steps = std::clamp(config_.capture.longScrollSteps, 1, 2);
-    sendX11Scroll(stitcher_.isVertical(), steps);
-    QTimer::singleShot(240, this, &LongCaptureSession::grabAndStitch);
+    // On Wayland/Chrome, each evdev wheel notch scrolls ~100px logical. Keep step small relative
+    // to region_.height() so consecutive frames always retain ~70-85% overlap for reliable NCC.
+    const int steps = isWaylandRuntime()
+        ? std::clamp(region_.height() / 360, 1, 2)
+        : std::clamp(config_.capture.longScrollSteps, 1, 2);
+    ++autoStepCount_;
+    lastAutoScrollDelta_ = -steps;
+    lastAutoScrollOk_ = sendX11Scroll(stitcher_.isVertical(), steps);
+    if (!lastAutoScrollOk_) {
+        stopAutoScroll("无法发送滚轮事件，请检查 ydotool 或手动慢滚");
+        return;
+    }
+    if (isWaylandRuntime() && autoStepCount_ >= 80) {
+        stopAutoScroll(QString("已达到自动滚动上限，共拼接 %1 帧").arg(stitcher_.frameCount()));
+        return;
+    }
+    QTimer::singleShot(isWaylandRuntime() ? 260 : 240, this, &LongCaptureSession::grabAndStitch);
 }
 
 bool LongCaptureSession::placeStrictlyOutside(const QRect& reg) {
     QScreen* scr = QGuiApplication::screenAt(reg.center());
     if (!scr) scr = QGuiApplication::primaryScreen();
     QRect avail = scr ? scr->availableGeometry() : getVirtualDesktopGeometry();
+    const QPoint hostOrigin = waylandHost_ ? waylandHost_->geometry().topLeft() : QPoint(0, 0);
 
-    int pw = width();
-    int ph = height();
-    constexpr int gap = 12;
+    const QSize hint = sizeHint();
+    const int pw = std::max(width(), hint.width());
+    const int ph = std::max(height(), hint.height());
+    constexpr int gap = 14;
+    constexpr int pad = 8;
 
-    QRect right(reg.right() + gap,
-                std::clamp(reg.top(), avail.top() + 4, std::max(avail.top() + 4, avail.bottom() - ph - 4)),
-                pw, ph);
-    if (avail.contains(right) && !right.intersects(reg)) {
-        move(right.topLeft());
-        return true;
+    auto tryPlace = [&](const QRect& cand) -> bool {
+        if (avail.contains(cand) && !cand.intersects(reg)) {
+            move(cand.topLeft() - hostOrigin);
+            return true;
+        }
+        return false;
+    };
+
+    const int clampedY = std::clamp(reg.top(), avail.top() + pad, std::max(avail.top() + pad, avail.bottom() - ph - pad));
+    const QRect right(reg.right() + gap, clampedY, pw, ph);
+    const QRect left(reg.left() - pw - gap, clampedY, pw, ph);
+
+    // Prefer whichever horizontal side has MORE room so the panel never squeezes/clips near an edge
+    const int rightRoom = avail.right() - reg.right() - gap;
+    const int leftRoom = reg.left() - avail.left() - gap;
+    if (leftRoom > rightRoom) {
+        if (tryPlace(left)) return true;
+        if (tryPlace(right)) return true;
+    } else {
+        if (tryPlace(right)) return true;
+        if (tryPlace(left)) return true;
     }
-    QRect left(reg.left() - pw - gap,
-               std::clamp(reg.top(), avail.top() + 4, std::max(avail.top() + 4, avail.bottom() - ph - 4)),
-               pw, ph);
-    if (avail.contains(left) && !left.intersects(reg)) {
-        move(left.topLeft());
-        return true;
-    }
-    QRect below(std::clamp(reg.left(), avail.left() + 4, std::max(avail.left() + 4, avail.right() - pw - 4)),
-                reg.bottom() + gap, pw, ph);
-    if (avail.contains(below) && !below.intersects(reg)) {
-        move(below.topLeft());
-        return true;
-    }
-    QRect above(std::clamp(reg.left(), avail.left() + 4, std::max(avail.left() + 4, avail.right() - pw - 4)),
-                reg.top() - ph - gap, pw, ph);
-    if (avail.contains(above) && !above.intersects(reg)) {
-        move(above.topLeft());
-        return true;
-    }
+
+    const int clampedX = std::clamp(reg.left(), avail.left() + pad, std::max(avail.left() + pad, avail.right() - pw - pad));
+    const QRect below(clampedX, reg.bottom() + gap, pw, ph);
+    if (tryPlace(below)) return true;
+
+    const QRect above(clampedX, reg.top() - ph - gap, pw, ph);
+    if (tryPlace(above)) return true;
+
     return false;
 }
 
@@ -373,35 +708,153 @@ void LongCaptureSession::onTick() {
     grabAndStitch();
 }
 
+QImage LongCaptureSession::captureSettledWaylandFrame(int maxExtraSamples, int intervalMs) {
+    QImage frame = captureScreenRegionExcludingSelf(region_);
+    if (!isWaylandRuntime() || frame.isNull()) {
+        return frame;
+    }
+    uint64_t prevHash = LongScreenshotStitcher::frameHash(frame);
+    for (int attempt = 0; attempt < maxExtraSamples && capturing_; ++attempt) {
+        QEventLoop waitLoop;
+        QTimer::singleShot(intervalMs, &waitLoop, &QEventLoop::quit);
+        waitLoop.exec();
+        if (!capturing_) break;
+        QImage nextFrame = captureScreenRegionExcludingSelf(region_);
+        if (nextFrame.isNull()) break;
+        const uint64_t nextHash = LongScreenshotStitcher::frameHash(nextFrame);
+        frame = nextFrame;
+        if (nextHash == prevHash) {
+            qInfo().noquote() << QString("[scroll] settled after %1 extra sample(s) hash=%2")
+                                     .arg(attempt + 1)
+                                     .arg(QString::number(nextHash, 16));
+            break;
+        }
+        prevHash = nextHash;
+    }
+    return frame;
+}
+
 void LongCaptureSession::grabAndStitch() {
+    if (!capturing_ || grabInFlight_) return;
+
+    grabInFlight_ = true;
+    // Never hide/show the border frame or floating toolbar on every poll tick on Wayland:
+    // doing so triggers compositor fade/flash animations and strobes the screen.
+    // On X11, XComposite skips all FanPin windows natively with zero flicker.
+    // On Wayland, KWin ScreenShot2 (when authorized) captures silently with zero portal flash.
+    QImage frame;
+    if (isWaylandRuntime() && stitcher_.frameCount() == 0) {
+        // Initial frame=1 settle poll (~400ms cap) so we never lock a closing-overlay transition frame.
+        frame = captureSettledWaylandFrame(4, 90);
+    } else if (isWaylandRuntime() && autoScrolling_) {
+        // Wait for Chrome smooth-scroll animation to settle: poll up to 3 samples (~70ms apart)
+        // until 2 consecutive frame hashes match (capped ~210ms extra on top of 260ms initial delay).
+        frame = captureSettledWaylandFrame(3, 70);
+    } else {
+        frame = captureScreenRegionExcludingSelf(region_);
+    }
+    grabInFlight_ = false;
+    processCapturedFrame(frame);
+}
+
+void LongCaptureSession::processCapturedFrame(const QImage& frame) {
     if (!capturing_) return;
 
-    // Zero-flicker XComposite capture: reads every underlying X11 window pixmap directly
-    // and skips ALL FanPin windows — never hides/blinks the panel or focus target!
-    QImage frame = captureScreenRegionExcludingSelf(region_);
-
+    const bool onWayland = isWaylandRuntime() || isWaylandSession();
+    const uint64_t frameH = onWayland ? LongScreenshotStitcher::frameHash(frame) : 0;
     auto [ok, msg] = stitcher_.appendFrame(frame);
+    if (autoScrolling_) {
+        qInfo().noquote() << QString("[scroll] step=%1 scroll_ok=%2 delta=%3 stitch_result='%4' unchanged_count=%5 frame_count=%6")
+                                 .arg(autoStepCount_)
+                                 .arg(lastAutoScrollOk_ ? "yes" : "no")
+                                 .arg(lastAutoScrollDelta_)
+                                 .arg(msg)
+                                 .arg(msg == "画面未变化" ? consecutiveStatic_ + 1 : 0)
+                                 .arg(stitcher_.frameCount());
+    }
     if (ok) {
         consecutiveFailures_ = 0;
         consecutiveStatic_ = 0;
+        waylandIdleStatic_ = 0;
+        if (onWayland) {
+            seedFrameHash_ = frameH;
+            lastIdleHash_ = frameH;
+            idleHashStableCount_ = 0;
+        }
+        if (onWayland && pollTimer_ && pollTimer_->interval() != 250) {
+            pollTimer_->setInterval(250);
+        }
         statusLbl_->setText(msg);
         refreshPreview();
+    } else if (msg == "已在当前长图范围内") {
+        consecutiveFailures_ = 0;
+        waylandIdleStatic_ = 0;
+        if (onWayland && pollTimer_ && pollTimer_->interval() != 250) {
+            pollTimer_->setInterval(250);
+        }
+        statusLbl_->setText(msg);
     } else if (msg == "画面未变化") {
+        if (onWayland) {
+            lastIdleHash_ = frameH;
+            idleHashStableCount_ = 0;
+        }
         if (autoScrolling_) {
             ++consecutiveStatic_;
             if (consecutiveStatic_ >= 3) {
-                stopAutoScroll(QString("已滚动到底部，共拼接 %1 帧").arg(stitcher_.frameCount()));
+                if (stitcher_.frameCount() <= 1 && onWayland) {
+                    stopAutoScroll("画面未变化：请将鼠标指针停在蓝框滚动区内再按 A 自动滚动");
+                } else {
+                    stopAutoScroll(QString("已滚动到底部，共拼接 %1 帧").arg(stitcher_.frameCount()));
+                }
                 return;
+            }
+        } else if (onWayland && pollTimer_) {
+            // Back off idle Wayland polling so we don't spam screenshot D-Bus calls when stationary
+            ++waylandIdleStatic_;
+            if (waylandIdleStatic_ >= 8 && pollTimer_->interval() < 1500) {
+                pollTimer_->setInterval(1500);
+            } else if (waylandIdleStatic_ >= 4 && pollTimer_->interval() < 750) {
+                pollTimer_->setInterval(750);
             }
         }
     } else if (msg.startsWith("匹配度不足")) {
-        statusLbl_->setText(msg);
+        if (onWayland && !autoScrolling_ && stitcher_.frameCount() == 1 && frameH != 0 && frameH != seedFrameHash_) {
+            if (frameH == lastIdleHash_) {
+                ++idleHashStableCount_;
+            } else {
+                lastIdleHash_ = frameH;
+                idleHashStableCount_ = 1;
+            }
+            if (idleHashStableCount_ >= 2) {
+                stitcher_.reset();
+                auto [rok, rmsg] = stitcher_.appendFrame(frame);
+                seedFrameHash_ = frameH;
+                lastIdleHash_ = frameH;
+                idleHashStableCount_ = 0;
+                waylandIdleStatic_ = 0;
+                if (rok) {
+                    statusLbl_->setText("已重新锁定基准帧，请开始滚动");
+                    refreshPreview();
+                }
+                qInfo().noquote() << QString("[scroll] re-seeded stale frame=1 (stationary hash=%1) ok=%2 msg='%3'")
+                                         .arg(QString::number(frameH, 16))
+                                         .arg(rok ? "yes" : "no").arg(rmsg);
+                return;
+            }
+        }
+        ++consecutiveFailures_;
         if (autoScrolling_) {
-            ++consecutiveFailures_;
-            if (consecutiveFailures_ >= 3) {
+            statusLbl_->setText(msg);
+            const int maxFail = onWayland ? 6 : 3;
+            if (consecutiveFailures_ >= maxFail) {
                 stopAutoScroll("连续匹配失败，已自动停止，请手动慢滚或点完成");
                 return;
             }
+        } else if (consecutiveFailures_ >= 3) {
+            // Avoid flashing failure messages during brief mid-scroll blurs on manual Wayland polling
+            statusLbl_->setText(msg);
+        } else {
+            statusLbl_->setText("等待滚动稳定...");
         }
     }
 
@@ -450,7 +903,15 @@ void LongCaptureSession::keyPressEvent(QKeyEvent* event) {
     auto mods = event->modifiers();
     if (k == Qt::Key_Escape) close();
     else if (k == Qt::Key_Return || k == Qt::Key_Enter) finishCopy();
-    else if (k == Qt::Key_A) btnAuto_->click();
+    else if (k == Qt::Key_Space) {
+        waylandIdleStatic_ = 0;
+        if (pollTimer_ && (isWaylandRuntime() || isWaylandSession())) pollTimer_->setInterval(250);
+        grabAndStitch();
+    }
+    else if (k == Qt::Key_A) {
+        autoStartImmediate_ = true;
+        btnAuto_->click();
+    }
     else if (k == Qt::Key_J) { if (stitcher_.cropBeforeCurrent()) refreshPreview(); }
     else if (k == Qt::Key_K) { if (stitcher_.cropAfterCurrent()) refreshPreview(); }
     else if (k == Qt::Key_T && mods.testFlag(Qt::ControlModifier)) {
@@ -471,6 +932,11 @@ void LongCaptureSession::closeEvent(QCloseEvent* event) {
     if (autoWatchTimer_) autoWatchTimer_->stop();
     if (focusTarget_) focusTarget_->close();
     if (border_) border_->close();
+    if (waylandHost_) {
+        waylandHost_->hide();
+        waylandHost_->deleteLater();
+        waylandHost_ = nullptr;
+    }
     emit sessionClosed();
     QFrame::closeEvent(event);
 }

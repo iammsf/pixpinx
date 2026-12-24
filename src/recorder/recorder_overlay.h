@@ -23,8 +23,11 @@ public:
 
 protected:
     void paintEvent(QPaintEvent* event) override;
+    void resizeEvent(QResizeEvent* event) override;
+    void showEvent(QShowEvent* event) override;
 
 private:
+    void updateBorderMask();
     QRect logicalRegion_;
     ThemeTokens theme_;
 };
@@ -32,7 +35,7 @@ private:
 class RecordingSessionBar : public QFrame {
     Q_OBJECT
 public:
-    RecordingSessionBar(const QRect& physicalRegion,
+    RecordingSessionBar(const QRect& logicalRegion,
                         const AppConfig& config,
                         const ThemeTokens& theme,
                         QWidget* parent = nullptr);
@@ -40,6 +43,8 @@ public:
 
     void stopAndSave();
     void cancelRecording();
+    void showBar();
+    void hideBar();
     bool hasVisibleBar() const { return barVisible_; }
 
 signals:
@@ -54,14 +59,16 @@ protected:
 private:
     void tickUi();
     void togglePause();
+    void finishAndDestroy();
+    void syncHostMask();
     bool placeStrictlyOutside(const QRect& logicalRegion);
 
-    QRect physicalRegion_;
     QRect logicalRegion_;
     AppConfig config_;
     ThemeTokens theme_;
     std::unique_ptr<X11ScreenRecorder> recorder_;
     RecordingRegionFrame* frame_ = nullptr;
+    QWidget* waylandHost_ = nullptr;
 
     QFrame* dot_ = nullptr;
     QLabel* timerLbl_ = nullptr;

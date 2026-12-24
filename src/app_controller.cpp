@@ -238,7 +238,7 @@ void AppController::startLongCapture(const QRect& region) {
     connect(session, &LongCaptureSession::finishedOcr, this, &AppController::openOcrDialog);
     connect(session, &LongCaptureSession::sessionClosed, this, [this]() { activeLong_ = nullptr; });
     activeLong_ = session;
-    session->show();
+    session->showPanel();
 }
 
 void AppController::startRecording(const QRect& region) {
@@ -259,7 +259,7 @@ void AppController::startRecording(const QRect& region) {
     tray_->setToolTip(QString("FanPin — 正在录屏 (按 %1 停止保存)").arg(config_.hotkeys.record));
     rebuildTrayMenu();
     if (bar->hasVisibleBar()) {
-        bar->show();
+        bar->showBar();
     }
 }
 

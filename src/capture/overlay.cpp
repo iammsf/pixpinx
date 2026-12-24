@@ -283,11 +283,14 @@ void ScreenshotOverlay::emitLongCapture() {
 }
 
 void ScreenshotOverlay::emitRecord() {
-    QRect g = globalPhysicalSelectionRect();
+    // Single unambiguous contract: emit global LOGICAL coordinates (matching Qt Wayland & KWin CaptureArea).
+    QRect g = globalLogicalSelectionRect();
+    if (toolbar_) toolbar_->hide();
+    if (subBar_) subBar_->hide();
     setWindowOpacity(0.0);
     hide();
     QCoreApplication::processEvents();
-    if (g.width() >= 32 && g.height() >= 32) emit recordRequested(g);
+    if (g.width() >= 20 && g.height() >= 20) emit recordRequested(g);
     close();
 }
 

@@ -126,8 +126,11 @@ void PinWindow::rebuildDisplayImage() {
 }
 
 void PinWindow::updateGeometryFromScale() {
-    int w = std::max(48, static_cast<int>(std::lround(displayImage_.width() * scale_)));
-    int h = std::max(48, static_cast<int>(std::lround(displayImage_.height() * scale_)));
+    const double dpr = displayImage_.devicePixelRatio() > 0.0 ? displayImage_.devicePixelRatio() : 1.0;
+    const double logicalW = displayImage_.width() / dpr;
+    const double logicalH = displayImage_.height() / dpr;
+    int w = std::max(48, static_cast<int>(std::lround(logicalW * scale_)));
+    int h = std::max(48, static_cast<int>(std::lround(logicalH * scale_)));
     resize(w, h);
     update();
 }

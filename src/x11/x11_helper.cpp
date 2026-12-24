@@ -1,4 +1,10 @@
 #include "x11/x11_helper.h"
+#include <QDir>
+#include <QFileInfo>
+#include <QProcess>
+#include <QProcessEnvironment>
+#include <QStandardPaths>
+#include <sys/stat.h>
 #include "core/platform.h"
 
 #include <QDebug>
@@ -397,8 +403,79 @@ QImage captureScreenRegionExcludingSelf(const QRect& globalLogicalRect) {
     return captureScreenRegion(globalLogicalRect);
 }
 
+namespace {
+QString findYdotoolExecutable() {
+    QString bin = QStandardPaths::findExecutable("ydotool");
+    if (!bin.isEmpty()) return bin;
+    const QString localBin = QDir::homePath() + "/.local/bin/ydotool";
+    if (QFileInfo(localBin).isExecutable()) return localBin;
+    return {};
+}
+
+bool isSocketFile(const QString& path) {
+    if (path.isEmpty()) return false;
+    struct stat st{};
+    if (::stat(path.toLocal8Bit().constData(), &st) != 0) return false;
+    return S_ISSOCK(st.st_mode);
+}
+
+QString findYdotoolSocket() {
+    const QString envSock = QString::fromLocal8Bit(qgetenv("YDOTOOL_SOCKET"));
+    if (isSocketFile(envSock)) return envSock;
+    const QString runtimeDir = QString::fromLocal8Bit(qgetenv("XDG_RUNTIME_DIR"));
+    if (!runtimeDir.isEmpty()) {
+        const QString runtimeSock = runtimeDir + "/.ydotool_socket";
+        if (isSocketFile(runtimeSock)) return runtimeSock;
+    }
+    const QString tmpSock = "/tmp/.ydotool_socket";
+    if (isSocketFile(tmpSock)) return tmpSock;
+    return {};
+}
+} // namespace
+
+bool isWaylandScrollAvailable() {
+    return !findYdotoolExecutable().isEmpty() && !findYdotoolSocket().isEmpty();
+}
+
+bool sendWaylandScroll(bool vertical, int steps) {
+    const QString bin = findYdotoolExecutable();
+    const QString sock = findYdotoolSocket();
+    if (bin.isEmpty() || sock.isEmpty()) {
+        return false;
+    }
+    const int n = std::max(1, steps);
+    const int delta = -n;
+    QProcess p;
+    QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+    env.insert("YDOTOOL_SOCKET", sock);
+    p.setProcessEnvironment(env);
+    // Always pass `--` before negative wheel deltas so ydotool doesn't parse them as flags.
+    // On Linux evdev/libinput, negative vertical REL_WHEEL scrolls DOWN.
+    QStringList args = vertical
+        ? QStringList{"mousemove", "-w", "--", "0", QString::number(delta)}
+        : QStringList{"mousemove", "-w", "--", QString::number(n), "0"};
+    p.start(bin, args);
+    const bool finished = p.waitForFinished(1500);
+    const int exitCode = finished ? p.exitCode() : -1;
+    const QString errStr = QString::fromUtf8(p.readAllStandardError()).trimmed();
+    const bool ok = finished && exitCode == 0;
+    qInfo().noquote() << QString("[scroll] ydotool args='%1' finished=%2 exit=%3 ok=%4%5")
+                             .arg(args.join(' '))
+                             .arg(finished ? "yes" : "no")
+                             .arg(exitCode)
+                             .arg(ok ? "yes" : "no")
+                             .arg(errStr.isEmpty() ? QString() : QString(" err=%1").arg(errStr));
+    if (!ok) {
+        qWarning().noquote() << QString("[scroll] ydotool failed bin=%1 sock=%2 exit=%3 err=%4")
+                                    .arg(bin, sock)
+                                    .arg(exitCode)
+                                    .arg(errStr);
+    }
+    return ok;
+}
+
 bool sendX11Scroll(bool vertical, int steps) {
-    if (isWaylandRuntime()) return false;
+    if (isWaylandRuntime()) return sendWaylandScroll(vertical, steps);
     Display* dpy = XOpenDisplay(nullptr);
     if (!dpy) return false;
     int button = vertical ? 5 : 7;

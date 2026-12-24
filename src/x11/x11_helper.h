@@ -32,6 +32,8 @@ QImage captureScreenRegion(const QRect& globalLogicalRect);
 // Zero-flicker XComposite layered capture: composites every visible X11 window
 // from bottom to top while skipping ALL windows owned by FanPin itself (same PID).
 QImage captureScreenRegionExcludingSelf(const QRect& globalLogicalRect);
+bool isWaylandScrollAvailable();
+bool sendWaylandScroll(bool vertical = true, int steps = 2);
 bool sendX11Scroll(bool vertical = true, int steps = 2);
 bool isX11EscapePressed();
 

@@ -203,6 +203,127 @@ PpOcrSessionCache& ppocrCache() {
 
 } // namespace
 
+QString normalizeCjkPunctuation(const QString& text) {
+    if (text.isEmpty()) return text;
+
+    auto isCjk = [](QChar ch) -> bool {
+        const ushort u = ch.unicode();
+        return (u >= 0x4E00 && u <= 0x9FFF) ||
+               (u >= 0x3400 && u <= 0x4DBF) ||
+               (u >= 0x3040 && u <= 0x30FF) ||
+               (u >= 0xAC00 && u <= 0xD7AF);
+    };
+    auto isAsciiAlnum = [](QChar ch) -> bool {
+        const ushort u = ch.unicode();
+        return (u >= '0' && u <= '9') ||
+               (u >= 'A' && u <= 'Z') ||
+               (u >= 'a' && u <= 'z');
+    };
+    auto isUrlOrPathChar = [&](QChar ch) -> bool {
+        return isAsciiAlnum(ch) || ch == '/' || ch == '_' || ch == '-' || ch == '.' || ch == ':';
+    };
+
+    auto toFull = [](QChar ch) -> QChar {
+        switch (ch.unicode()) {
+        case ',': return QChar(u'，');
+        case '.': return QChar(u'。');
+        case ':': return QChar(u'：');
+        case ';': return QChar(u'；');
+        case '!': return QChar(u'！');
+        case '?': return QChar(u'？');
+        case '(': return QChar(u'（');
+        case ')': return QChar(u'）');
+        default: return ch;
+        }
+    };
+    auto toHalf = [](QChar ch) -> QChar {
+        switch (ch.unicode()) {
+        case 0xFF0C: return QChar(',');
+        case 0x3002: return QChar('.');
+        case 0xFF1A: return QChar(':');
+        case 0xFF1B: return QChar(';');
+        case 0xFF01: return QChar('!');
+        case 0xFF1F: return QChar('?');
+        case 0xFF08: return QChar('(');
+        case 0xFF09: return QChar(')');
+        default: return ch;
+        }
+    };
+
+    auto prevNonSpace = [&](int i) -> QChar {
+        for (int j = i - 1; j >= 0; --j) {
+            if (!text[j].isSpace() || text[j] == '\n') return text[j];
+        }
+        return QChar();
+    };
+    auto nextNonSpace = [&](int i) -> QChar {
+        for (int j = i + 1; j < text.size(); ++j) {
+            if (!text[j].isSpace() || text[j] == '\n') return text[j];
+        }
+        return QChar();
+    };
+
+    // Detect character positions belonging to URLs / paths / filenames
+    std::vector<bool> inUrlOrPath(static_cast<size_t>(text.size()), false);
+    for (int i = 0; i < text.size();) {
+        if (text.mid(i, 7) == "http://" || text.mid(i, 8) == "https://" || text.mid(i, 4) == "www.") {
+            int j = i;
+            while (j < text.size() && !text[j].isSpace() && !isCjk(text[j])) {
+                inUrlOrPath[static_cast<size_t>(j)] = true;
+                ++j;
+            }
+            i = j;
+            continue;
+        }
+        if (text[i] == '/' && i + 1 < text.size() && isUrlOrPathChar(text[i + 1])) {
+            int j = i;
+            while (j < text.size() && isUrlOrPathChar(text[j])) {
+                inUrlOrPath[static_cast<size_t>(j)] = true;
+                ++j;
+            }
+            i = j;
+            continue;
+        }
+        ++i;
+    }
+
+    QString out = text;
+    for (int i = 0; i < out.size(); ++i) {
+        const QChar raw = out[i];
+        const QChar half = toHalf(raw);
+        if (half != ',' && half != '.' && half != ':' && half != ';' &&
+            half != '!' && half != '?' && half != '(' && half != ')') {
+            continue;
+        }
+        if (inUrlOrPath[static_cast<size_t>(i)]) {
+            out[i] = half;
+            continue;
+        }
+        const QChar prev = (i > 0) ? out[i - 1] : QChar();
+        const QChar next = (i + 1 < out.size()) ? out[i + 1] : QChar();
+        // Keep '.' and ':' half-width inside numbers / timestamps (e.g. 3.14, 12:30:45)
+        if ((half == '.' || half == ':') && prev.isDigit() && next.isDigit()) {
+            out[i] = half;
+            continue;
+        }
+        // Keep '.' half-width inside filenames / domains (e.g. fanpin.log, foo.cpp)
+        if (half == '.' && isAsciiAlnum(prev) && isAsciiAlnum(next)) {
+            out[i] = half;
+            continue;
+        }
+        const QChar pns = prevNonSpace(i);
+        const QChar nns = nextNonSpace(i);
+        const bool adjCjk = isCjk(pns) || isCjk(nns);
+        const bool betweenAscii = isAsciiAlnum(prev) && isAsciiAlnum(next);
+        if (adjCjk && !betweenAscii) {
+            out[i] = toFull(half);
+        } else if (betweenAscii) {
+            out[i] = half;
+        }
+    }
+    return out;
+}
+
 std::vector<OcrBox> parseTesseractTsv(const QString& tsvText) {
     struct WordRow {
         int x, y, w, h;
@@ -332,11 +453,11 @@ OcrResult OfflineOcrEngine::recognizePpOcrV4(const QImage& image) const {
     int pW = padded.width();
     int pH = padded.height();
 
-    // 1. DBNet Detection resize (max side <= 1280, multiples of 32)
+    // 1. DBNet Detection resize (max side <= 2560, multiples of 32)
     double ratio = 1.0;
     int maxSide = std::max(pW, pH);
-    if (maxSide > 1280) {
-        ratio = 1280.0 / static_cast<double>(maxSide);
+    if (maxSide > 2560) {
+        ratio = 2560.0 / static_cast<double>(maxSide);
     }
     int detW = std::max(32, static_cast<int>(std::lround(pW * ratio / 32.0)) * 32);
     int detH = std::max(32, static_cast<int>(std::lround(pH * ratio / 32.0)) * 32);
@@ -425,9 +546,14 @@ OcrResult OfflineOcrEngine::recognizePpOcrV4(const QImage& image) const {
                 double meanProb = sumProb / std::max(1, count);
                 if (count < 8 || bw < 4 || bh < 4 || meanProb < 0.45) continue;
 
-                // DBNet unclip expansion (shrunk during training)
-                double expY = std::max(2.5, bh * 0.48);
-                double expX = std::max(4.0, bh * 0.60);
+                // Official PaddleOCR DBNet unclip expansion: d = unclip_ratio * area / perimeter
+                // Using unclip_ratio=1.6 preserves top/bottom CJK strokes (e.g. '自' vs '目').
+                constexpr double kUnclipRatio = 1.6;
+                const double area = static_cast<double>(bw) * static_cast<double>(bh);
+                const double perim = 2.0 * (static_cast<double>(bw) + static_cast<double>(bh));
+                const double unclipDist = std::max(2.0, (area * kUnclipRatio) / std::max(1.0, perim));
+                const double expY = unclipDist;
+                const double expX = unclipDist;
 
                 int ox1 = std::clamp(static_cast<int>(std::floor((minX - expX) * scaleX)), 0, pW - 1);
                 int oy1 = std::clamp(static_cast<int>(std::floor((minY - expY) * scaleY)), 0, pH - 1);
@@ -505,7 +631,7 @@ OcrResult OfflineOcrEngine::recognizePpOcrV4(const QImage& image) const {
                 prevIdx = bestIdx;
             }
 
-            QString clean = decoded.trimmed();
+            QString clean = normalizeCjkPunctuation(decoded.trimmed());
             double avgConf = charCount > 0 ? (confSum / charCount) : 0.0;
             if (!clean.isEmpty() && avgConf >= 0.45) {
                 QRect origRect(std::max(0, box.x() - pad),
@@ -516,7 +642,7 @@ OcrResult OfflineOcrEngine::recognizePpOcrV4(const QImage& image) const {
             }
         }
 
-        res.fullText = formatReadingOrderText(res.boxes);
+        res.fullText = normalizeCjkPunctuation(formatReadingOrderText(res.boxes));
         res.backend = "PP-OCRv4 (ONNX 本地)";
     } catch (const std::exception& ex) {
         res.error = QString("PP-OCRv4 推理失败: %1").arg(QString::fromUtf8(ex.what()));

@@ -138,6 +138,13 @@ set(FANPIN_UI_SOURCES
 add_executable(fanpin ${FANPIN_UI_SOURCES})
 target_link_libraries(fanpin PRIVATE fanpin_core)
 
+find_package(LayerShellQt QUIET)
+if(LayerShellQt_FOUND)
+    target_compile_definitions(fanpin PRIVATE FANPIN_USE_LAYERSHELLQT=1)
+    target_link_libraries(fanpin PRIVATE LayerShellQt::Interface)
+    message(STATUS "FanPin: LayerShellQt overlay support enabled")
+endif()
+
 install(TARGETS fanpin RUNTIME DESTINATION bin)
 
 enable_testing()

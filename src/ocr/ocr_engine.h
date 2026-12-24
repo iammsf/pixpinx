@@ -31,6 +31,7 @@ struct OcrLanguageOption {
 QString defaultModelsDir();
 bool isPpOcrV4Available(const QString& modelsDir = {});
 std::vector<OcrBox> parseTesseractTsv(const QString& tsvText);
+QString normalizeCjkPunctuation(const QString& text);
 QStringList detectInstalledTesseractLangs();
 std::vector<OcrLanguageOption> buildOcrLanguageOptions(const QString& modelsDir = {});
 

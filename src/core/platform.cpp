@@ -5,7 +5,10 @@
 #include <QDBusInterface>
 #include <QDBusMessage>
 #include <QDBusObjectPath>
+#include <QDBusPendingCall>
+#include <QDBusPendingReply>
 #include <QDBusReply>
+#include <QDBusUnixFileDescriptor>
 #include <QDebug>
 #include <QDir>
 #include <QEventLoop>
@@ -20,8 +23,15 @@
 #include <QUuid>
 #include <QVariantMap>
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdlib>
+#include <cerrno>
+#include <fcntl.h>
+#include <poll.h>
+#include <thread>
+#include <unistd.h>
+#include <vector>
 
 namespace fanpin {
 
@@ -103,6 +113,161 @@ public slots:
 signals:
     void done();
 };
+
+QImage captureViaKWinScreenShot2(double dpr, QString* errOut) {
+    static std::chrono::steady_clock::time_point s_kwinRetryAfter{};
+    static bool s_kwinBackoffLogged = false;
+    const auto nowStart = std::chrono::steady_clock::now();
+    if (nowStart < s_kwinRetryAfter) {
+        return {};
+    }
+
+    QDBusConnection bus = QDBusConnection::sessionBus();
+    if (!bus.isConnected()) {
+        return {};
+    }
+
+    QDBusInterface kwin("org.kde.KWin",
+                        "/org/kde/KWin/ScreenShot2",
+                        "org.kde.KWin.ScreenShot2",
+                        bus);
+    if (!kwin.isValid()) {
+        s_kwinRetryAfter = nowStart + std::chrono::seconds(30);
+        if (!s_kwinBackoffLogged) {
+            s_kwinBackoffLogged = true;
+            if (errOut) *errOut = "KWin ScreenShot2 D-Bus interface invalid (retrying in 30s)";
+        }
+        return {};
+    }
+
+    int pipeFds[2] = {-1, -1};
+    if (::pipe2(pipeFds, O_CLOEXEC | O_NONBLOCK) != 0) {
+        if (errOut) *errOut = "pipe2 failed for KWin ScreenShot2";
+        return {};
+    }
+
+    QVariantMap options;
+    options["native-resolution"] = true;
+    options["include-cursor"] = false;
+
+    QDBusUnixFileDescriptor fdArg(pipeFds[1]);
+    ::close(pipeFds[1]);
+
+    QDBusPendingCall pending = kwin.asyncCall("CaptureWorkspace", options, QVariant::fromValue(fdArg));
+    // Drop our duplicate fd reference so EOF is seen once KWin finishes writing
+    fdArg = QDBusUnixFileDescriptor();
+
+    std::vector<uchar> rawBytes;
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(1200);
+    bool timedOut = false;
+    uchar buf[65536];
+    for (;;) {
+        const auto now = std::chrono::steady_clock::now();
+        if (now >= deadline) {
+            timedOut = true;
+            break;
+        }
+        const int waitMs = static_cast<int>(std::min<int64_t>(
+            50, std::chrono::duration_cast<std::chrono::milliseconds>(deadline - now).count()));
+        struct pollfd pfd{};
+        pfd.fd = pipeFds[0];
+        pfd.events = POLLIN;
+        const int pr = ::poll(&pfd, 1, std::max(1, waitMs));
+        if (pr < 0) {
+            if (errno == EINTR) continue;
+            break;
+        }
+        if (pr == 0) {
+            if (pending.isFinished() && !rawBytes.empty()) {
+                for (;;) {
+                    const ssize_t n = ::read(pipeFds[0], buf, sizeof(buf));
+                    if (n > 0) {
+                        rawBytes.insert(rawBytes.end(), buf, buf + n);
+                    } else {
+                        break;
+                    }
+                }
+                break;
+            }
+            continue;
+        }
+        bool gotEof = false;
+        for (;;) {
+            const ssize_t n = ::read(pipeFds[0], buf, sizeof(buf));
+            if (n > 0) {
+                rawBytes.insert(rawBytes.end(), buf, buf + n);
+            } else if (n == 0) {
+                gotEof = true;
+                break;
+            } else if (errno == EINTR) {
+                continue;
+            } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
+                break;
+            } else {
+                gotEof = true;
+                break;
+            }
+        }
+        if (gotEof) {
+            break;
+        }
+    }
+    ::close(pipeFds[0]);
+
+    while (!pending.isFinished()) {
+        if (std::chrono::steady_clock::now() >= deadline) {
+            timedOut = true;
+            break;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+
+    if (timedOut && !pending.isFinished()) {
+        s_kwinRetryAfter = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+        if (errOut) *errOut = "KWin ScreenShot2 timed out (1200ms, retrying in 5s)";
+        return {};
+    }
+
+    QDBusPendingReply<QVariantMap> reply = pending;
+    if (!reply.isValid()) {
+        const QString errName = reply.error().name();
+        const QString errMsg = reply.error().message();
+        if (errName.contains("NoAuthorized") || errName.contains("UnknownService") ||
+            errName.contains("UnknownObject") || errName.contains("UnknownInterface")) {
+            s_kwinRetryAfter = std::chrono::steady_clock::now() + std::chrono::seconds(30);
+            if (!s_kwinBackoffLogged) {
+                s_kwinBackoffLogged = true;
+                if (errOut) *errOut = QString("KWin ScreenShot2 failed (%1): %2 (retrying in 30s)").arg(errName, errMsg);
+            }
+        } else {
+            s_kwinRetryAfter = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+            if (errOut) *errOut = QString("KWin ScreenShot2 failed (%1): %2 (retrying in 5s)").arg(errName, errMsg);
+        }
+        return {};
+    }
+    s_kwinBackoffLogged = false;
+    s_kwinRetryAfter = {};
+
+    const QVariantMap meta = reply.value();
+    const int w = meta.value("width").toInt();
+    const int h = meta.value("height").toInt();
+    const int stride = meta.value("stride").toInt();
+    const int qtFmt = meta.value("format").toInt();
+    if (w <= 0 || h <= 0 || stride <= 0 || rawBytes.size() < static_cast<size_t>(stride) * static_cast<size_t>(h)) {
+        if (errOut) *errOut = "KWin ScreenShot2 returned invalid image metadata or truncated buffer";
+        return {};
+    }
+
+    QImage::Format fmt = static_cast<QImage::Format>(qtFmt);
+    if (fmt <= QImage::Format_Invalid || fmt >= QImage::NImageFormats) {
+        fmt = QImage::Format_ARGB32_Premultiplied;
+    }
+
+    QImage view(rawBytes.data(), w, h, stride, fmt);
+    QImage img = view.convertToFormat(QImage::Format_RGBA8888);
+    img.setDevicePixelRatio(dpr > 0.1 ? dpr : 1.0);
+    return img;
+}
 
 QImage captureViaPortal(double dpr, QString* errOut, int timeoutMs) {
     QDBusConnection bus = QDBusConnection::sessionBus();
@@ -361,35 +526,35 @@ QImage captureWaylandDesktop(QRect* outLogicalGeom,
     if (outLogicalGeom) *outLogicalGeom = geom;
     if (outDpr) *outDpr = dpr;
 
-    QString lastErr;
-    QImage img = captureViaPortal(dpr, &lastErr, portalTimeoutMs);
-    if (!img.isNull()) {
-        const double effDpr = reconcileCapturedDpr(img, geom, dpr);
-        if (outDpr) *outDpr = effDpr;
-        qInfo().noquote() << QString("[capture] Wayland backend=portal size=%1x%2 geom=%3x%4 qtDpr=%5 effectiveDpr=%6")
-                                 .arg(img.width()).arg(img.height())
-                                 .arg(geom.width()).arg(geom.height())
-                                 .arg(dpr, 0, 'f', 3).arg(effDpr, 0, 'f', 4);
-        return img;
-    }
-    if (!lastErr.isEmpty()) {
-        qWarning().noquote() << "[capture] Portal failed:" << lastErr;
-    }
+    static QString s_lastLogKey;
+    auto logBackendOnce = [&](const QString& backend, const QImage& img, double effDpr) {
+        const QString key = QString("%1:%2x%3:%4x%5:%6")
+                                .arg(backend)
+                                .arg(img.width()).arg(img.height())
+                                .arg(geom.width()).arg(geom.height())
+                                .arg(effDpr, 0, 'f', 3);
+        if (key != s_lastLogKey) {
+            s_lastLogKey = key;
+            qInfo().noquote() << QString("[capture] Wayland backend=%1 size=%2x%3 geom=%4x%5 qtDpr=%6 effectiveDpr=%7")
+                                     .arg(backend)
+                                     .arg(img.width()).arg(img.height())
+                                     .arg(geom.width()).arg(geom.height())
+                                     .arg(dpr, 0, 'f', 3).arg(effDpr, 0, 'f', 4);
+        }
+    };
 
-    QString grimErr;
-    img = captureViaGrim(dpr, &grimErr);
+    QString lastErr;
+    QString kwinErr;
+    QImage img = captureViaKWinScreenShot2(dpr, &kwinErr);
     if (!img.isNull()) {
         const double effDpr = reconcileCapturedDpr(img, geom, dpr);
         if (outDpr) *outDpr = effDpr;
-        qInfo().noquote() << QString("[capture] Wayland backend=grim size=%1x%2 geom=%3x%4 effectiveDpr=%5")
-                                 .arg(img.width()).arg(img.height())
-                                 .arg(geom.width()).arg(geom.height())
-                                 .arg(effDpr, 0, 'f', 4);
+        logBackendOnce("kwin", img, effDpr);
         return img;
     }
-    if (!grimErr.isEmpty()) {
-        lastErr = grimErr;
-        qWarning().noquote() << "[capture] grim failed:" << grimErr;
+    if (!kwinErr.isEmpty()) {
+        lastErr = kwinErr;
+        qWarning().noquote() << "[capture] KWin ScreenShot2 unavailable:" << kwinErr;
     }
 
     QString specErr;
@@ -397,15 +562,38 @@ QImage captureWaylandDesktop(QRect* outLogicalGeom,
     if (!img.isNull()) {
         const double effDpr = reconcileCapturedDpr(img, geom, dpr);
         if (outDpr) *outDpr = effDpr;
-        qInfo().noquote() << QString("[capture] Wayland backend=spectacle size=%1x%2 geom=%3x%4 effectiveDpr=%5")
-                                 .arg(img.width()).arg(img.height())
-                                 .arg(geom.width()).arg(geom.height())
-                                 .arg(effDpr, 0, 'f', 4);
+        logBackendOnce("spectacle", img, effDpr);
         return img;
     }
     if (!specErr.isEmpty()) {
         lastErr = specErr;
         qWarning().noquote() << "[capture] spectacle failed:" << specErr;
+    }
+
+    QString grimErr;
+    img = captureViaGrim(dpr, &grimErr);
+    if (!img.isNull()) {
+        const double effDpr = reconcileCapturedDpr(img, geom, dpr);
+        if (outDpr) *outDpr = effDpr;
+        logBackendOnce("grim", img, effDpr);
+        return img;
+    }
+    if (!grimErr.isEmpty()) {
+        lastErr = grimErr;
+        qWarning().noquote() << "[capture] grim failed:" << grimErr;
+    }
+
+    QString portalErr;
+    img = captureViaPortal(dpr, &portalErr, portalTimeoutMs);
+    if (!img.isNull()) {
+        const double effDpr = reconcileCapturedDpr(img, geom, dpr);
+        if (outDpr) *outDpr = effDpr;
+        logBackendOnce("portal", img, effDpr);
+        return img;
+    }
+    if (!portalErr.isEmpty()) {
+        lastErr = portalErr;
+        qWarning().noquote() << "[capture] Portal failed:" << portalErr;
     }
 
     if (auto* screen = QGuiApplication::primaryScreen()) {

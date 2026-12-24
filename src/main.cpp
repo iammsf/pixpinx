@@ -1,9 +1,15 @@
 #include <QApplication>
 #include <QCommandLineParser>
+#include <QDateTime>
+#include <QFile>
 #include <QLocalSocket>
+#include <QMutex>
+#include <QMutexLocker>
+#include <QTextStream>
 #include <QTimer>
 #include <csignal>
 #include <cstdlib>
+#include <cstdio>
 #include <unistd.h>
 
 #include "app_controller.h"
@@ -12,6 +18,37 @@
 #include "ui/components.h"
 
 namespace {
+QMutex g_logMutex;
+void fanpinMessageHandler(QtMsgType type, const QMessageLogContext&, const QString& msg) {
+    QMutexLocker lock(&g_logMutex);
+    const char* level = "INFO";
+    switch (type) {
+    case QtDebugMsg: level = "DEBUG"; break;
+    case QtInfoMsg: level = "INFO"; break;
+    case QtWarningMsg: level = "WARN"; break;
+    case QtCriticalMsg: level = "CRIT"; break;
+    case QtFatalMsg: level = "FATAL"; break;
+    }
+    const QString line = QString("%1 [%2] %3\n")
+                             .arg(QDateTime::currentDateTime().toString(Qt::ISODateWithMs))
+                             .arg(level)
+                             .arg(msg);
+    const QString logPath = QStringLiteral("/tmp/fanpin.log");
+    QFile f(logPath);
+    if (f.exists() && f.size() > 2 * 1024 * 1024) {
+        f.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text);
+    } else {
+        f.open(QIODevice::WriteOnly | QIODevice::Append | QIODevice::Text);
+    }
+    if (f.isOpen()) {
+        f.write(line.toUtf8());
+        f.close();
+    }
+    const QByteArray raw = line.toUtf8();
+    ::fwrite(raw.constData(), 1, static_cast<size_t>(raw.size()), stderr);
+    ::fflush(stderr);
+}
+
 bool trySendIpcCommand(const QString& serverName, const QString& cmd) {
     QLocalSocket sock;
     sock.connectToServer(serverName);
@@ -27,14 +64,23 @@ bool trySendIpcCommand(const QString& serverName, const QString& cmd) {
 } // namespace
 
 int main(int argc, char* argv[]) {
+    qInstallMessageHandler(fanpinMessageHandler);
     // Auto-select X11 (xcb) or Wayland ("wayland;xcb") unless caller explicitly set QT_QPA_PLATFORM
     std::signal(SIGPIPE, SIG_IGN);
     const QByteArray qpa = fanpin::preferredQtQpaPlatform().toUtf8();
     setenv("QT_QPA_PLATFORM", qpa.constData(), 0);
+    // On native Wayland, legacy X11 scaling env vars stack on top of compositor per-monitor
+    // fractional scaling and corrupt Qt's reported DPR / logical geometry. Unset them dynamically
+    // so Qt inherits the compositor's real scale automatically.
+    if (fanpin::detectSessionBackend() == fanpin::DisplayBackend::Wayland) {
+        unsetenv("QT_SCREEN_SCALE_FACTORS");
+        unsetenv("QT_AUTO_SCREEN_SCALE_FACTOR");
+    }
 
     QApplication app(argc, argv);
     app.setApplicationName("FanPin");
     app.setApplicationVersion("1.0.0");
+    QGuiApplication::setDesktopFileName("fanpin");
     std::signal(SIGPIPE, SIG_IGN);
     app.setQuitOnLastWindowClosed(false);
 

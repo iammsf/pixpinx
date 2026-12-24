@@ -23,8 +23,12 @@ public:
 
 protected:
     void paintEvent(QPaintEvent* event) override;
+    void resizeEvent(QResizeEvent* event) override;
+    void showEvent(QShowEvent* event) override;
 
 private:
+    void updateBorderMask();
+    QRect region_;
     ThemeTokens theme_;
 };
 
@@ -60,6 +64,9 @@ public:
                        QWidget* parent = nullptr);
     ~LongCaptureSession() override;
 
+    void showPanel();
+    void hidePanel();
+
 signals:
     void finishedPin(const QImage& img);
     void finishedOcr(const QImage& img);
@@ -68,6 +75,8 @@ signals:
 protected:
     void keyPressEvent(QKeyEvent* event) override;
     void closeEvent(QCloseEvent* event) override;
+    void resizeEvent(QResizeEvent* event) override;
+    void showEvent(QShowEvent* event) override;
 
 private:
     void onTick();
@@ -75,20 +84,37 @@ private:
     void stopAutoScroll(const QString& reason);
     void scheduleNextAutoStep();
     void grabAndStitch();
+    QImage captureSettledWaylandFrame(int maxExtraSamples = 4, int intervalMs = 80);
+    void processCapturedFrame(const QImage& frame);
+    bool hasAutoScrollCursorMoved(const QPoint& current);
     void refreshPreview();
     void finishCopy();
     void finishSave();
+    void syncHostMask();
     bool placeStrictlyOutside(const QRect& region);
 
     QRect region_;
     AppConfig config_;
     ThemeTokens theme_;
     LongScreenshotStitcher stitcher_;
+    QWidget* waylandHost_ = nullptr;
+    bool placedOutside_ = false;
     bool autoScrolling_ = false;
     bool capturing_ = true;
+    bool grabInFlight_ = false;
+    bool autoStartImmediate_ = false;
+    bool autoCursorBaselineReady_ = false;
+    bool autoButtonsReleased_ = false;
     QPoint lastAutoCursorPos_;
     int consecutiveFailures_ = 0;
     int consecutiveStatic_ = 0;
+    int waylandIdleStatic_ = 0;
+    uint64_t seedFrameHash_ = 0;
+    uint64_t lastIdleHash_ = 0;
+    int idleHashStableCount_ = 0;
+    int autoStepCount_ = 0;
+    bool lastAutoScrollOk_ = false;
+    int lastAutoScrollDelta_ = 0;
 
     LongCaptureBorderFrame* border_ = nullptr;
     ScrollFocusTarget* focusTarget_ = nullptr;

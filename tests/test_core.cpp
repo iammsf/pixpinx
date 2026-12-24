@@ -224,6 +224,63 @@ static void testStitcher() {
     assert(t1 && t2 && t3 && t4);
     assert(std::abs(textStitcher.resultImage().height() - (460 + 623)) <= 3);
 
+    // JLCPCB-like layout regression: fixed top header, fixed bottom bar, wide fixed left sidebar
+    // with a moving scrollspy active dot, and wide fixed right summary sidebar (must NOT duplicate!).
+    QImage jlcContent(440, 1600, QImage::Format_RGB888);
+    jlcContent.fill(QColor(255, 255, 255));
+    {
+        QPainter jp(&jlcContent);
+        std::mt19937 jRng(777);
+        for (int i = 0; i < 48; ++i) {
+            int y = 20 + i * 32;
+            int bx = 18 + (jRng() % 40);
+            int bw = 120 + (jRng() % 240);
+            jp.fillRect(bx, y, bw, 12, QColor(45 + (i * 11) % 100, 95 + (i * 7) % 100, 210));
+            jp.fillRect(bx + 8, y + 16, bw / 2, 6, QColor(140, 145, 155));
+        }
+        jp.end();
+    }
+    auto makeJlcViewport = [&](int scrollY, int activeTab) {
+        QImage vp(900, 600, QImage::Format_RGB888);
+        vp.fill(QColor(246, 248, 252));
+        QPainter jp(&vp);
+        // Fixed left sidebar (0..180) with subtle moving scrollspy indicator
+        jp.fillRect(0, 0, 180, 600, QColor(250, 251, 253));
+        for (int t = 0; t < 6; ++t) {
+            jp.fillRect(36, 110 + t * 56, 100, 14, QColor(180, 185, 195));
+        }
+        jp.fillRect(16, 110 + activeTab * 56, 6, 16, QColor(22, 119, 255)); // moving scrollspy dot!
+
+        // Scrolling center column (180..620)
+        jp.drawImage(180, 64, jlcContent, 0, scrollY, 440, 480);
+
+        // Fixed right summary sidebar (620..900) with dark 3D preview box & blue button
+        jp.fillRect(620, 0, 280, 600, QColor(255, 255, 255));
+        jp.fillRect(640, 80, 240, 140, QColor(20, 30, 25)); // dark PCB preview box
+        jp.fillRect(640, 260, 240, 42, QColor(22, 119, 255)); // Submit Order button
+        jp.fillRect(640, 320, 180, 14, QColor(60, 65, 75));
+
+        // Fixed top header (0..64)
+        jp.fillRect(0, 0, 900, 64, QColor(235, 240, 248));
+        jp.fillRect(24, 20, 220, 24, QColor(30, 80, 180));
+
+        // Fixed bottom bar (544..600)
+        jp.fillRect(0, 544, 900, 56, QColor(240, 242, 246));
+        jp.fillRect(640, 558, 180, 28, QColor(255, 140, 0));
+        jp.end();
+        return vp;
+    };
+    LongScreenshotStitcher jlcStitcher(true);
+    auto [j1, jm1] = jlcStitcher.appendFrame(makeJlcViewport(0, 0));
+    auto [j2, jm2] = jlcStitcher.appendFrame(makeJlcViewport(220, 1));
+    auto [j3, jm3] = jlcStitcher.appendFrame(makeJlcViewport(460, 2));
+    auto [j4, jm4] = jlcStitcher.appendFrame(makeJlcViewport(700, 3));
+    assert(j1 && j2 && j3 && j4);
+    assert(std::abs(jlcStitcher.resultImage().height() - (600 + 700)) <= 4);
+    // Verify the right sidebar did NOT duplicate vertically into the lower half of the canvas!
+    QColor rightMidSample = jlcStitcher.resultImage().pixelColor(760, 800);
+    assert(rightMidSample.red() > 235 && rightMidSample.green() > 235 && rightMidSample.blue() > 235);
+
     std::cout << "[PASS] testStitcher\n";
 }
 
@@ -260,6 +317,15 @@ static void testRecorderAndTheme() {
     assert(multiArgs.contains("title=Microphone"));
     assert(multiArgs.contains("-disposition:a:0"));
     assert(multiArgs.contains("default"));
+
+    auto rawArgs = buildFfmpegRawVideoArgs(QSize(641, 483), "bgra", "/tmp/wl.mp4", rcfg);
+    assert(rawArgs.contains("rawvideo"));
+    assert(rawArgs.contains("bgra"));
+    assert(rawArgs.contains("640x482"));
+    assert(rawArgs.contains("pipe:0"));
+    assert(!rawArgs.contains("x11grab"));
+    assert(rawArgs.contains("-shortest"));
+    assert(rawArgs.contains("[a_mix]"));
 
     // Actual FFmpeg 2-pass GIF conversion smoke test
     if (!QStandardPaths::findExecutable("ffmpeg").isEmpty()) {
@@ -342,6 +408,111 @@ static void testPlatformDualBackend() {
     std::cout << "[PASS] testPlatformDualBackend (" << summary.toStdString() << ")\n";
 }
 
+static void testRowSigAndPunctuation() {
+    // 1. Row-signature stitcher: unchanged frame (delta=0), white-background chat scroll, non-match
+    {
+        QImage full(240, 600, QImage::Format_RGB888);
+        full.fill(Qt::white);
+        QPainter p(&full);
+        for (int i = 0; i < 12; ++i) {
+            int y = 20 + i * 48;
+            p.setBrush((i % 2 == 0) ? QColor(235, 240, 246) : QColor(186, 220, 250));
+            p.setPen(Qt::NoPen);
+            int x = (i % 2 == 0) ? 16 : 96;
+            p.drawRoundedRect(QRect(x, y, 128, 30), 8, 8);
+            // Draw distinct deterministic glyph-like bars (no QFontDatabase needed in QCoreApplication)
+            p.setBrush(QColor(35, 45, 60));
+            for (int k = 0; k < 5; ++k) {
+                int bw = 10 + ((i * 7 + k * 5) % 14);
+                int by = y + 8 + ((i + k) % 3) * 4;
+                p.drawRect(x + 8 + k * 22, by, bw, 3);
+            }
+        }
+        p.end();
+
+        LongScreenshotStitcher st(true);
+        QImage f1 = full.copy(0, 0, 240, 320);
+        auto [ok1, m1] = st.appendFrame(f1);
+        assert(ok1 && st.frameCount() == 1);
+
+        // Identical frame => delta=0 unchanged (NOT match failure!)
+        auto [okSame, mSame] = st.appendFrame(f1.copy());
+        assert(!okSame && mSame == "画面未变化" && st.frameCount() == 1);
+
+        // Scrolled down by 110px (overlap = 210px on sparse white chat UI)
+        QImage f2 = full.copy(0, 110, 240, 320);
+        auto [ok2, m2] = st.appendFrame(f2);
+        assert(ok2 && st.frameCount() == 2);
+        assert(std::abs(st.resultImage().height() - 430) <= 4);
+
+        // Completely unrelated non-matching frame => rejected gracefully
+        QImage noise(240, 320, QImage::Format_RGB888);
+        noise.fill(QColor(20, 90, 40));
+        QPainter np(&noise);
+        np.setPen(QColor(255, 200, 0));
+        for (int y = 0; y < 320; y += 17) np.drawLine(0, y, 240, (y * 3) % 320);
+        np.end();
+        auto [okBad, mBad] = st.appendFrame(noise);
+        assert(!okBad && st.frameCount() == 2);
+
+        // Upward scroll: back INSIDE already-stitched canvas (no failure, no duplicate growth)
+        QImage fBack = full.copy(0, 40, 240, 320);
+        auto [okBack, mBack] = st.appendFrame(fBack);
+        assert(!okBack && mBack == "已在当前长图范围内" && st.frameCount() == 2);
+        assert(std::abs(st.resultImage().height() - 430) <= 4);
+
+        // Upward scroll: PREPEND beyond canvas top on sparse white chat UI
+        LongScreenshotStitcher stUp(true);
+        QImage u1 = full.copy(0, 200, 240, 320);
+        auto [uok1, um1] = stUp.appendFrame(u1);
+        assert(uok1 && stUp.frameCount() == 1);
+        QImage u2 = full.copy(0, 90, 240, 320);
+        auto [uok2, um2] = stUp.appendFrame(u2);
+        assert(uok2 && stUp.frameCount() == 2);
+        assert(std::abs(stUp.resultImage().height() - 430) <= 4);
+
+        // Subpixel / anti-aliasing jitter fallback (~200px overlap): downward, inside, upward prepend
+        auto jitterImg = [](const QImage& src) {
+            QImage out = src.copy();
+            for (int y = 0; y < out.height(); ++y) {
+                uchar* row = out.scanLine(y);
+                for (int x = 0; x < out.width() * 3; ++x) {
+                    int delta = ((x + y) % 3 == 0) ? 9 : (((x + y) % 3 == 1) ? -8 : 5);
+                    row[x] = static_cast<uchar>(std::clamp(static_cast<int>(row[x]) + delta, 0, 255));
+                }
+            }
+            return out;
+        };
+        LongScreenshotStitcher stAa(true);
+        QImage a1 = full.copy(0, 120, 240, 320); // rows 120..439
+        assert(stAa.appendFrame(a1).first);
+        // Downward with only 200px overlap (shift = 120px) + AA jitter breaking exact rowsig
+        QImage a2 = jitterImg(full.copy(0, 240, 240, 320)); // rows 240..559 (overlap 200px)
+        auto [aok2, am2] = stAa.appendFrame(a2);
+        assert(aok2 && stAa.frameCount() == 2);
+        assert(std::abs(stAa.resultImage().height() - 440) <= 6);
+        // Inside-canvas with AA jitter
+        QImage aIn = jitterImg(full.copy(0, 180, 240, 320));
+        auto [aokIn, amIn] = stAa.appendFrame(aIn);
+        assert(!aokIn && amIn == "已在当前长图范围内" && stAa.frameCount() == 2);
+        // Upward prepend with only 200px overlap (prepend = 120px) + AA jitter
+        QImage aUp = jitterImg(full.copy(0, 0, 240, 320)); // rows 0..319 (overlap 200px with canvas top 120)
+        auto [aokUp, amUp] = stAa.appendFrame(aUp);
+        assert(aokUp && stAa.frameCount() == 3);
+        assert(std::abs(stAa.resultImage().height() - 560) <= 6);
+    }
+
+    // 2. Context-aware CJK punctuation normalizer
+    assert(normalizeCjkPunctuation("你好,世界.") == "你好，世界。");
+    assert(normalizeCjkPunctuation("注意:这里(重要);真的吗!?") == "注意：这里（重要）；真的吗！？");
+    assert(normalizeCjkPunctuation("时间12：30：45和版本3。14") == "时间12:30:45和版本3.14");
+    assert(normalizeCjkPunctuation("访问 https://example.com/a.html 或 /tmp/fanpin.log") ==
+           "访问 https://example.com/a.html 或 /tmp/fanpin.log");
+    assert(normalizeCjkPunctuation("foo(bar), baz: 12:34") == "foo(bar), baz: 12:34");
+
+    std::cout << "[PASS] testRowSigAndPunctuation\n";
+}
+
 int main(int argc, char* argv[]) {
     QCoreApplication app(argc, argv);
     testReliability();
@@ -349,6 +520,7 @@ int main(int argc, char* argv[]) {
     testClipboardAndHotkeys();
     testAnnotationsAndOcrParser();
     testStitcher();
+    testRowSigAndPunctuation();
     testRecorderAndTheme();
     testQrDecoder();
     testPlatformDualBackend();
